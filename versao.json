@@ -1,0 +1,10 @@
+{
+  "versao": "0.9.0",
+  "tag": "v0.9.0",
+  "data": "2026-12-31",
+  "notas": [
+    "O app agora está no GitHub e avisa sozinho quando sai uma versão nova.",
+    "\"Atualizar agora\" baixa, confere, troca os arquivos e reabre já na versão nova (e volta sozinho se der errado).",
+    "Ferramentas → Atualizações: procurar na hora e ligar/desligar a busca automática."
+  ]
+}

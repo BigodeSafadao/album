@@ -1,0 +1,326 @@
+{
+  "descricao": "O que o app deve descobrir sobre cada arquivo da biblioteca de teste.",
+  "fuso_padrao": "America/Sao_Paulo",
+  "pendentes_gerar_no_pc": [
+    "Caminho com mais de 260 caracteres (criado pelo teste da Etapa 1 direto no Windows)",
+    "Fotos RAW de câmera (usar arquivos reais)",
+    "Vídeo grande (> 4 GB) para testar desempenho",
+    "Arquivo do OneDrive que só existe na nuvem",
+    "Pasta sem permissão de leitura"
+  ],
+  "arquivos": [
+    {
+      "arquivo": "camera/IMG_20230514_153012.jpg",
+      "tipo": "foto",
+      "data": "2023-05-14T15:30:12",
+      "origem_data": "exif",
+      "confianca_min": 90,
+      "origem": "camera",
+      "gps": true,
+      "camera": "samsung Galaxy S21",
+      "bytes": 58253,
+      "sha256": "b4463ddafd1da1766eae9a6039bc20b122ec66729613db57debe951b4acc61d8"
+    },
+    {
+      "arquivo": "camera/natal na casa da vó.jpg",
+      "tipo": "foto",
+      "data": "2019-12-25T20:00:00",
+      "origem_data": "exif",
+      "confianca_min": 90,
+      "origem": "camera",
+      "gps": false,
+      "bytes": 60800,
+      "sha256": "64839cbe87c9c49b6dc6ba4ebbf38596a53f755901c5370f0c3085d4e9d69b90"
+    },
+    {
+      "arquivo": "camera/IMG_20200101_000000.jpg",
+      "tipo": "foto",
+      "data": "2019-12-31T23:59:00",
+      "origem_data": "exif",
+      "confianca_min": 90,
+      "origem": "camera",
+      "observacao": "EXIF tem prioridade sobre o nome",
+      "bytes": 60554,
+      "sha256": "853b49d7cb8eb0bd3a921054650d81eda0c7b96547fc75dbd5c3bfe5455f7fcf"
+    },
+    {
+      "arquivo": "whatsapp/IMG-20240102-WA0003.jpg",
+      "tipo": "foto",
+      "data": "2024-01-02",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 50,
+      "origem": "whatsapp",
+      "observacao": "Só o dia é conhecido, não a hora",
+      "bytes": 69438,
+      "sha256": "966ac68a6b27757d209d2bd146211e2bdca191b5ceb1ddbd4b5c83fdbed67ac5"
+    },
+    {
+      "arquivo": "whatsapp/WhatsApp Image 2022-08-15 at 19.42.10.jpeg",
+      "tipo": "foto",
+      "data": "2022-08-15T19:42:10",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 60,
+      "origem": "whatsapp",
+      "bytes": 56499,
+      "sha256": "d2e78ff35ef36a7512bea44492a57ea141fdf50320c5944b9689b5835316da14"
+    },
+    {
+      "arquivo": "whatsapp/VID-20220815-WA0001.mp4",
+      "tipo": "video",
+      "data": "2022-08-15",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 50,
+      "origem": "whatsapp",
+      "duracao_s": 3,
+      "video": "compativel",
+      "bytes": 51012,
+      "sha256": "79aa38c119a62b027d6a8a0cd35d89676331f1632afa1ef6da6631ed139d9a75"
+    },
+    {
+      "arquivo": "prints/Screenshot_20231105-142233_WhatsApp.png",
+      "tipo": "foto",
+      "data": "2023-11-05T14:22:33",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 60,
+      "origem": "print",
+      "bytes": 14989,
+      "sha256": "c2dad2a196b10c39369eb3994a0a4d5f7be6887a552838563d7a620822d4450b"
+    },
+    {
+      "arquivo": "prints/Captura de tela 2024-03-01 101500.png",
+      "tipo": "foto",
+      "data": "2024-03-01T10:15:00",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 60,
+      "origem": "print",
+      "bytes": 11921,
+      "sha256": "fc21604637795d1d815fa4deeb26032c27a23fa0d973e511a734f7545b9f81a2"
+    },
+    {
+      "arquivo": "prints/Captura de Tela 2025-02-10 às 08.05.33.png",
+      "tipo": "foto",
+      "data": "2025-02-10T08:05:33",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 60,
+      "origem": "print",
+      "bytes": 7909,
+      "sha256": "6665d6e4ac6cd873eb24a5bf0fa89bd5d6e48bd02eaf4eb437b5fd60bb2d1e3a"
+    },
+    {
+      "arquivo": "celular/PXL_20250101_000512345.jpg",
+      "tipo": "foto",
+      "data": "2025-01-01T00:05:12",
+      "origem_data": "nome_arquivo",
+      "confianca_min": 60,
+      "origem": "camera",
+      "bytes": 57222,
+      "sha256": "31661aaa662f01e12c96b26370cdea22849d2c7e4c6fa1c8889c55aebb586549"
+    },
+    {
+      "arquivo": "celular/IMG_0042.HEIC",
+      "tipo": "foto",
+      "data": "2025-07-20T17:45:00",
+      "origem_data": "exif",
+      "confianca_min": 90,
+      "origem": "camera",
+      "camera": "Apple iPhone 13",
+      "bytes": 84910,
+      "sha256": "477594176964ba6467a954bd17727f63d478ca29208f4b86b55549ebafe438ca"
+    },
+    {
+      "arquivo": "internet/download (1).jpg",
+      "tipo": "foto",
+      "data": null,
+      "origem_data": "arquivo",
+      "confianca_max": 30,
+      "origem": "internet",
+      "observacao": "Data vem do arquivo: confiança baixa, deve ficar marcada para revisão",
+      "bytes": 22907,
+      "sha256": "2f94d270225cbddb0a53d902b964df2ff7344056e26c0ccd10330472fbaf3616"
+    },
+    {
+      "arquivo": "internet/meme.webp",
+      "tipo": "foto",
+      "data": null,
+      "origem_data": "arquivo",
+      "confianca_max": 30,
+      "origem": "internet",
+      "bytes": 2472,
+      "sha256": "257ed604d25b5c2abb9e9b14c189c8e50bd00338bd409d8a1b6efc1139e1330d"
+    },
+    {
+      "arquivo": "internet/animacao.gif",
+      "tipo": "foto",
+      "data": null,
+      "origem_data": "arquivo",
+      "confianca_max": 30,
+      "origem": "internet",
+      "observacao": "GIF animado conta como foto",
+      "bytes": 7471,
+      "sha256": "67b7c506100f8e4eb48195347a459e548a795c3907bfffb03a45d98964c47b84"
+    },
+    {
+      "arquivo": "videos/VID_20210610_181500.mp4",
+      "tipo": "video",
+      "data": "2021-06-10T18:15:00",
+      "origem_data": "video",
+      "confianca_min": 80,
+      "origem": "camera",
+      "duracao_s": 4,
+      "video": "compativel",
+      "observacao": "creation_time em UTC; 18:15 no horário de Brasília",
+      "bytes": 66062,
+      "sha256": "3b7844873d69e1aa630ef2deb772bd3771ca42f524d1cc0805e42fb8e66739b6"
+    },
+    {
+      "arquivo": "videos/filmagem antiga.avi",
+      "tipo": "video",
+      "data": null,
+      "origem_data": "arquivo",
+      "confianca_max": 30,
+      "origem": "desconhecida",
+      "duracao_s": 3,
+      "video": "converter",
+      "observacao": "AVI não toca no navegador: precisa ser convertido para a prévia",
+      "bytes": 141216,
+      "sha256": "dd848ab52e0b77d1186f1df1113da7f89a3096407b0a69ed383274d2c22e34d2"
+    },
+    {
+      "arquivo": "videos/clipe.mkv",
+      "tipo": "video",
+      "data": null,
+      "origem_data": "arquivo",
+      "confianca_max": 30,
+      "origem": "desconhecida",
+      "duracao_s": 2,
+      "video": "remux",
+      "observacao": "H.264 dentro de MKV: só troca a caixa para MP4 (rápido)",
+      "bytes": 34651,
+      "sha256": "60d25845e47f4e165fb0de2851d05ee6c438f2ba02389e66b14e822dbb9f18de"
+    },
+    {
+      "arquivo": "camera/IMG_20240610_090000.jpg",
+      "tipo": "foto",
+      "data": "2024-06-10T09:00:00",
+      "origem_data": "exif",
+      "origem": "camera",
+      "largura": 900,
+      "altura": 1200,
+      "observacao": "Orientação 6: a miniatura tem que sair em pé",
+      "bytes": 61662,
+      "sha256": "f733db143682cd4850b0ab3d127561d9d398546eb18930c9af879984c77c4dcc"
+    },
+    {
+      "arquivo": "celular/IMG_0050.HEIC",
+      "tipo": "foto",
+      "data": "2025-07-20T17:45:30",
+      "origem_data": "exif",
+      "origem": "camera",
+      "bytes": 81047,
+      "sha256": "15739f21445cea1c7ac535a7d22bb2303dbf2d6097a073a530dcbe077ee79fcb"
+    },
+    {
+      "arquivo": "celular/IMG_0050.MOV",
+      "tipo": "video",
+      "data": "2025-07-20T17:45:30",
+      "origem_data": "video",
+      "origem": "camera",
+      "live_de": "celular/IMG_0050.HEIC",
+      "video": "compativel",
+      "observacao": "Parte em movimento da Live Photo: some da linha do tempo",
+      "bytes": 35966,
+      "sha256": "f37bf5ebf7b570be2567fdd7eb77a0ad974eb489c4bc9cca498abbed975d8102"
+    },
+    {
+      "arquivo": "camera/DSC_0001.JPG",
+      "tipo": "foto",
+      "data": "2022-03-05T14:00:00",
+      "origem_data": "exif",
+      "origem": "camera",
+      "bytes": 105731,
+      "sha256": "1a9813fa1011db0c80c042eb0dfc1a773c4a5f37e008829f119e29aa769ff239"
+    },
+    {
+      "arquivo": "camera/DSC_0001.DNG",
+      "tipo": "foto",
+      "data": "2022-03-05T14:00:00",
+      "origem_data": "exif",
+      "origem": "camera",
+      "pilha_de": "camera/DSC_0001.JPG",
+      "observacao": "RAW fica escondido atrás do JPG",
+      "bytes": 27726,
+      "sha256": "0f85b9ca2eadad16d05654ae85e75100f7501b0c30734ff3de94e950f13f7d90"
+    },
+    {
+      "arquivo": "videos/iphone_hevc.mov",
+      "tipo": "video",
+      "data": "2025-12-24T20:30:00",
+      "origem_data": "video",
+      "origem": "desconhecida",
+      "duracao_s": 2,
+      "video": "converter",
+      "observacao": "HEVC: o app gera uma cópia H.264 só para assistir",
+      "bytes": 32517,
+      "sha256": "f824f98c22c4e49b7d8c0c3661a50755164e88535100b42fbfa087fff8349751"
+    },
+    {
+      "arquivo": "nomes difíceis/Férias em São João — praia 🏖️ (2).jpg",
+      "tipo": "foto",
+      "data": "2024-01-07T11:20:00",
+      "origem_data": "exif",
+      "confianca_min": 90,
+      "origem": "camera",
+      "bytes": 55737,
+      "sha256": "cfeb086c1751421dc1870b3a1f0418ddec60a2528014cbd7e4bfbe42b225fcae"
+    },
+    {
+      "arquivo": "duplicatas/IMG_20230514_153012 - Copia.jpg",
+      "tipo": "foto",
+      "duplicata_de": "camera/IMG_20230514_153012.jpg",
+      "observacao": "Mesma mídia, 2 arquivos: não pode aparecer 2 vezes na linha do tempo",
+      "bytes": 58253,
+      "sha256": "b4463ddafd1da1766eae9a6039bc20b122ec66729613db57debe951b4acc61d8"
+    },
+    {
+      "arquivo": "problemas/vazio.jpg",
+      "deve": "registrar_erro",
+      "observacao": "Arquivo de 0 bytes",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "arquivo": "problemas/corrompido.jpg",
+      "deve": "registrar_erro",
+      "observacao": "Começa como JPG mas o resto é lixo",
+      "bytes": 4004,
+      "sha256": "556966e8fcf952c39dc5f52829079c5b470949442ed01655a414ea229e916cb9"
+    },
+    {
+      "arquivo": "problemas/na verdade é png.jpg",
+      "tipo": "foto",
+      "mime": "image/png",
+      "origem": "desconhecida",
+      "observacao": "O tipo real deve vir do conteúdo, não da extensão",
+      "bytes": 3775,
+      "sha256": "a4560b64b02567c6d89d6783b755acc90acd5b69f3b012ea01e705bb61752394"
+    },
+    {
+      "arquivo": "problemas/leia-me.txt",
+      "deve": "ignorar",
+      "bytes": 25,
+      "sha256": "f007406026e40bfa4a3baafefc99c228102b57a22323b9c0c8a6d5b5710fd4d0"
+    },
+    {
+      "arquivo": "problemas/desktop.ini",
+      "deve": "ignorar",
+      "bytes": 18,
+      "sha256": "5efbf424573ea0f34dab5419f94f81f253b1f4dcd368c38fc850b36a576628f2"
+    },
+    {
+      "arquivo": "problemas/Thumbs.db",
+      "deve": "ignorar",
+      "bytes": 256,
+      "sha256": "9de6bee4b86d1981515ee0bfd2b8b0b3f37a74f013a92de0a7907f4c0e27afe7"
+    }
+  ]
+}

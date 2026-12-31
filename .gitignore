@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+biblioteca-teste/arquivos/
+
+# Gerado no PC
+ferramentas/bin/exiftool-*/
+*.tmp
+instalacao_python.log
+
+# Tela (Svelte): bibliotecas do Node, refeitas pelo montar_tela.bat
+node_modules/
+ferramentas/node/
+backups-do-banco/
+modelos/

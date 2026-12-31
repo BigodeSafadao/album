@@ -1,0 +1,239 @@
+<script>
+  import { onMount } from "svelte";
+  import Aviso from "./componentes/Aviso.svelte";
+  import Ajuda from "./componentes/Ajuda.svelte";
+  import BarraSelecao from "./componentes/BarraSelecao.svelte";
+  import Confirmar from "./componentes/Confirmar.svelte";
+  import DialogoAlbum from "./componentes/DialogoAlbum.svelte";
+  import DialogoData from "./componentes/DialogoData.svelte";
+  import DialogoMarcador from "./componentes/DialogoMarcador.svelte";
+  import Grade from "./componentes/Grade.svelte";
+  import Nav from "./componentes/Nav.svelte";
+  import Topo from "./componentes/Topo.svelte";
+  import Visor from "./componentes/Visor.svelte";
+  import Album from "./telas/Album.svelte";
+  import Albuns from "./telas/Albuns.svelte";
+  import Arquivo from "./telas/Arquivo.svelte";
+  import Bibliotecas from "./telas/Bibliotecas.svelte";
+  import Datas from "./telas/Datas.svelte";
+  import Marcador from "./telas/Marcador.svelte";
+  import Marcadores from "./telas/Marcadores.svelte";
+  import Pastas from "./telas/Pastas.svelte";
+  import Backup from "./telas/Backup.svelte";
+  import Copias from "./telas/Copias.svelte";
+  import Ferramentas from "./telas/Ferramentas.svelte";
+  import Limpeza from "./telas/Limpeza.svelte";
+  import SemBackup from "./telas/SemBackup.svelte";
+  import Trancada from "./telas/Trancada.svelte";
+  import Momentos from "./telas/Momentos.svelte";
+  import Momento from "./telas/Momento.svelte";
+  import Periodo from "./telas/Periodo.svelte";
+  import Retrospectiva from "./telas/Retrospectiva.svelte";
+  import AvisoDoDia from "./componentes/AvisoDoDia.svelte";
+  import Atualizacao from "./componentes/Atualizacao.svelte";
+  import EscolherMusica from "./componentes/EscolherMusica.svelte";
+  import NomesMusicas from "./componentes/NomesMusicas.svelte";
+  import Celular from "./telas/Celular.svelte";
+  import Busca from "./telas/Busca.svelte";
+  import IA from "./telas/IA.svelte";
+  import Explorar from "./telas/Explorar.svelte";
+  import Pessoas from "./telas/Pessoas.svelte";
+  import Pessoa from "./telas/Pessoa.svelte";
+  import Textos from "./telas/Textos.svelte";
+  import ExportarVideo from "./componentes/ExportarVideo.svelte";
+  import Apresentacao from "./componentes/Apresentacao.svelte";
+  import NesteDia from "./componentes/NesteDia.svelte";
+  import EscolherFotos from "./telas/EscolherFotos.svelte";
+  import Favoritos from "./telas/Favoritos.svelte";
+  import Lixeira from "./telas/Lixeira.svelte";
+  import Unidades from "./telas/Unidades.svelte";
+  import { api } from "./lib/api.js";
+  import { app, atualizarMotor } from "./lib/estado.svelte.js";
+  import { comSelecao } from "./lib/selecao.js";
+  import { digitando } from "./lib/util.js";
+
+  const TELAS = ["fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas", "unidades",
+                 "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
+                 "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
+                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos"];
+  const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
+                   periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas" };
+  let alturaNesteDia = $state(0);   // sem o número: volta para a lista
+
+  function rotear() {
+    const partes = location.hash.replace(/^#\/?/, "").split("/");
+    let tela = TELAS.includes(partes[0]) ? partes[0] : "fotos";
+    const id = /^\d+$/.test(partes[1] || "") ? partes[1] : null;
+    let caminho = "";
+    try { caminho = decodeURIComponent(partes.slice(tela === "busca" ? 1 : 2).join("/")); } catch (e) {}
+    if (COM_ID[tela] && !id) tela = COM_ID[tela];
+    if (tela === "busca" && !caminho.trim()) tela = "explorar";
+    app.rota = { tela, id, caminho };
+    app.escolhendo = null;
+  }
+  rotear();
+
+  let fotosAtiva = $derived(app.rota.tela === "fotos" && !app.escolhendo);
+
+  function teclado(e) {
+    if (digitando(e)) return;
+    if (app.dialogo) { if (e.key === "Escape") { app.dialogo = null; e.preventDefault(); } return; }
+    // Janelas de vídeo e música: Esc fecha; as outras teclas não mexem na tela de trás.
+    if (app.escolherMusica || app.exportarVideo || app.nomesMusicas) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (app.nomesMusicas) app.nomesMusicas = false;
+        else if (app.escolherMusica) app.escolherMusica = null; else app.exportarVideo = null;
+      }
+      return;
+    }
+    if (app.ajuda) { if (e.key === "Escape" || e.key === "?") { app.ajuda = false; e.preventDefault(); } return; }
+    if (app.visor || app.escolhendo) return;           // eles têm os próprios atalhos
+    if (e.key === "?") { app.ajuda = true; e.preventDefault(); return; }
+    const g = app.grade;
+    if (!g) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const com = g.temSelecao() && app.rota.tela !== "trancada";
+    let feito = true;
+    if (e.key === "Escape" && com) g.limparSelecao();
+    else if (ctrl && (e.key === "a" || e.key === "A")) g.selecionarTudo();
+    else if (ctrl && (e.key === "+" || e.key === "=")) g.mudarZoom(1);
+    else if (ctrl && e.key === "-") g.mudarZoom(-1);
+    else if (com && !ctrl && (e.key === "f" || e.key === "F") && app.rota.tela !== "lixeira") comSelecao("favoritar");
+    else if (com && e.key === "Delete") comSelecao("lixeira");
+    else if (com && e.shiftKey && e.key === "A" && app.rota.tela !== "lixeira") comSelecao("arquivar");
+    else if (com && e.shiftKey && e.key === "D") comSelecao("baixar");
+    else {
+      feito = false;
+      if (["PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp", " "].includes(e.key)) g.focar();
+    }
+    if (feito) e.preventDefault();
+  }
+
+  // O motor lendo fotos novas: as grades se atualizam sozinhas, sem a tela pular.
+  let faseAnterior = null;
+  async function ciclo() {
+    const e = await atualizarMotor();
+    if (!e || e.erro) return;
+    const fase = e.progresso.fase;
+    if (fase !== "parado" || fase !== faseAnterior) app.novidades++;
+    faseAnterior = fase;
+  }
+
+  // Quantas "Datas para revisar" (o número ao lado do menu).
+  let contadorVisto = -1;
+  $effect(() => {
+    const chave = app.versaoDados * 1000 + Math.floor(app.novidades / 5);
+    if (chave === contadorVisto) return;
+    contadorVisto = chave;
+    api("/api/linha/meses?fonte=revisar").then((r) => (app.revisar = r.total)).catch(() => {});
+  });
+
+  // Se o motor fechar, a tela mostra um aviso (em vez de "Failed to fetch" e fotos sem carregar) e volta sozinha
+  // quando o motor ligar de novo.
+  let motorFechado = $state(false), vigia = null;
+  function quandoMotorCair() {
+    if (motorFechado || window.__atualizando) return;   // atualizando: o aviso é outro
+    motorFechado = true;
+    clearInterval(vigia);
+    vigia = setInterval(async () => {
+      try {
+        const r = await fetch("/api/saude", { cache: "no-store" });
+        if (r.ok) { clearInterval(vigia); location.reload(); }
+      } catch (e) {}
+    }, 2000);
+  }
+  onMount(() => {
+    // Enquanto a janela está aberta, esta conexão fica aberta: é assim que o motor (sem janela preta) sabe
+    // que a janela foi fechada e pode desligar sozinho.
+    let vida = null;
+    try { vida = new EventSource("/api/vida"); } catch (e) {}
+    window.addEventListener("beforeunload", () => vida && vida.close());
+    window.addEventListener("motor-fora", quandoMotorCair);
+    return () => { window.removeEventListener("motor-fora", quandoMotorCair); clearInterval(vigia); };
+  });
+
+  onMount(() => {
+    api("/api/saude").then((s) => { app.versao = s.versao; app.nome = s.app; document.title = s.app; }).catch(() => {});
+    ciclo();
+    const a = setInterval(ciclo, 2000);
+    const b = setInterval(() => app.novidades++, 30000);
+    return () => { clearInterval(a); clearInterval(b); };
+  });
+</script>
+
+<svelte:window onkeydown={teclado} onhashchange={rotear} />
+
+{#if app.selecionados > 0 && app.grade && !app.escolhendo}
+  <BarraSelecao />
+{:else}
+  <Topo />
+{/if}
+
+<div class="layout">
+  <Nav />
+  <main>
+    <!-- Fotos fica sempre montada (escondida nas outras telas) para não perder o lugar. -->
+    <section class="tela" class:oculto={app.rota.tela !== "fotos"}>
+      <NesteDia bind:altura={alturaNesteDia} />
+      <Grade fonte="fotos" topo={alturaNesteDia} ativa={fotosAtiva} vazioTitulo="Nenhuma foto por aqui ainda"
+             vazioTexto={'Adicione as pastas com suas fotos e vídeos em <a href="#/bibliotecas">Bibliotecas</a>. Elas aparecem aqui sozinhas, organizadas por data, enquanto o app lê.'} />
+    </section>
+    {#if app.rota.tela === "favoritos"}<section class="tela"><Favoritos /></section>{/if}
+    {#if app.rota.tela === "arquivo"}<section class="tela"><Arquivo /></section>{/if}
+    {#if app.rota.tela === "lixeira"}<section class="tela"><Lixeira /></section>{/if}
+    {#if app.rota.tela === "albuns"}<section class="tela"><Albuns /></section>{/if}
+    {#if app.rota.tela === "album"}<section class="tela"><Album id={app.rota.id} /></section>{/if}
+    {#if app.rota.tela === "bibliotecas"}<section class="tela"><Bibliotecas /></section>{/if}
+    {#if app.rota.tela === "unidades"}<section class="tela"><Unidades /></section>{/if}
+    {#if app.rota.tela === "datas"}<section class="tela"><Datas /></section>{/if}
+    {#if app.rota.tela === "marcadores"}<section class="tela"><Marcadores /></section>{/if}
+    {#if app.rota.tela === "marcador"}<section class="tela"><Marcador id={app.rota.id} /></section>{/if}
+    {#if app.rota.tela === "momentos"}<section class="tela"><Momentos /></section>{/if}
+    {#if app.rota.tela === "momento"}<section class="tela"><Momento id={app.rota.id} /></section>{/if}
+    {#if app.rota.tela === "periodo"}<section class="tela"><Periodo id={app.rota.id} /></section>{/if}
+    {#if app.rota.tela === "retrospectiva"}<section class="tela"><Retrospectiva ano={app.rota.id} /></section>{/if}
+    {#if app.rota.tela === "trancada"}<section class="tela"><Trancada /></section>{/if}
+    {#if app.rota.tela === "ferramentas"}<section class="tela"><Ferramentas /></section>{/if}
+    {#if app.rota.tela === "copias"}<section class="tela"><Copias /></section>{/if}
+    {#if app.rota.tela === "backup"}<section class="tela"><Backup /></section>{/if}
+    {#if app.rota.tela === "celular"}<section class="tela"><Celular /></section>{/if}
+    {#if app.rota.tela === "busca"}<section class="tela">{#key app.rota.caminho}<Busca q={app.rota.caminho} />{/key}</section>{/if}
+    {#if app.rota.tela === "parecidas" && app.rota.id}<section class="tela">{#key app.rota.id}<Busca parecidasDe={+app.rota.id} />{/key}</section>{/if}
+    {#if app.rota.tela === "ia"}<section class="tela"><IA /></section>{/if}
+    {#if app.rota.tela === "explorar"}<section class="tela"><Explorar /></section>{/if}
+    {#if app.rota.tela === "pessoas"}<section class="tela"><Pessoas /></section>{/if}
+    {#if app.rota.tela === "pessoa"}<section class="tela">{#key app.rota.id}<Pessoa id={+app.rota.id} />{/key}</section>{/if}
+    {#if app.rota.tela === "textos"}<section class="tela"><Textos /></section>{/if}
+    {#if app.rota.tela === "limpeza"}<section class="tela"><Limpeza /></section>{/if}
+    {#if app.rota.tela === "sembackup"}<section class="tela"><SemBackup id={app.rota.id} /></section>{/if}
+    {#if app.rota.tela === "pastas" || app.rota.tela === "pasta"}
+      <section class="tela"><Pastas bib={app.rota.id} caminho={app.rota.caminho} tudo={app.rota.tela === "pasta"} /></section>
+    {/if}
+  </main>
+</div>
+
+{#if app.escolhendo}<EscolherFotos />{/if}
+{#if app.visor}<Visor />{/if}
+{#if app.dialogo && app.dialogo.tipo === "album"}<DialogoAlbum />{/if}
+{#if app.dialogo && app.dialogo.tipo === "confirmar"}<Confirmar />{/if}
+{#if app.dialogo && app.dialogo.tipo === "data"}<DialogoData />{/if}
+{#if app.apresentacao}<Apresentacao />{/if}
+{#if app.exportarVideo}<ExportarVideo />{/if}
+{#if app.escolherMusica}<EscolherMusica />{/if}
+{#if app.nomesMusicas}<NomesMusicas />{/if}
+<AvisoDoDia />
+<Atualizacao />
+{#if app.dialogo && app.dialogo.tipo === "marcador"}<DialogoMarcador />{/if}
+{#if app.ajuda}<Ajuda />{/if}
+<Aviso />
+{#if motorFechado}
+  <div class="motor-fechado" role="alertdialog" aria-live="assertive">
+    <div class="caixa-motor">
+      <h2>O motor do app está fechado</h2>
+      <p>A janela preta do Álbum foi fechada (ou o PC suspendeu). Sem ela não dá para abrir fotos nem salvar nada.</p>
+      <p><b>Abra o Álbum de novo</b> (o atalho ou o <code>iniciar.bat</code>). Esta tela volta sozinha quando ele ligar.</p>
+      <div class="meta">Procurando o motor…</div>
+    </div>
+  </div>
+{/if}

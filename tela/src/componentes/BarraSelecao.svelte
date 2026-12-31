@@ -1,0 +1,48 @@
+<script>
+  import Icone from "./Icone.svelte";
+  import { app } from "../lib/estado.svelte.js";
+  import { comSelecao } from "../lib/selecao.js";
+  import { numero } from "../lib/util.js";
+
+  let tela = $derived(app.rota.tela);
+  let n = $derived(app.selecionados);
+  let favorita = $derived.by(() => { n; return app.grade ? app.grade.selecaoFavorita() : false; });
+</script>
+
+<header class="topo selecao">
+  <button class="icone" title="Cancelar seleção (Esc)" onclick={() => app.grade && app.grade.limparSelecao()}><Icone nome="fechar" /></button>
+  <span class="contagem">{n === 1 ? "1 selecionado" : `${numero(n)} selecionados`}</span>
+  <div class="espaco"></div>
+  {#if tela === "trancada"}
+    <button class="btn sec com-icone" onclick={() => comSelecao("destrancar")}><Icone nome="cadeadoAberto" tamanho={20} />Tirar da pasta trancada</button>
+    <span class="divisor"></span>
+  {:else if tela === "lixeira"}
+    <button class="btn sec com-icone" onclick={() => comSelecao("restaurar")}><Icone nome="restaurar" tamanho={20} />Restaurar</button>
+    <button class="btn perigo com-icone" onclick={() => comSelecao("excluir")}><Icone nome="excluirSempre" tamanho={20} />Excluir para sempre</button>
+    <span class="divisor"></span>
+  {:else}
+    <button class="icone" class:favorito={favorita} title={favorita ? "Tirar dos favoritos (F)" : "Favoritar (F)"} onclick={() => comSelecao("favoritar")}>
+      <Icone nome={favorita ? "estrelaCheia" : "estrela"} />
+    </button>
+    <button class="icone" title="Adicionar a um álbum" onclick={() => comSelecao("album")}><Icone nome="albumMais" /></button>
+    <button class="icone" title="Adicionar marcador" onclick={() => comSelecao("marcador")}><Icone nome="marcador" /></button>
+    <button class="icone" title="Corrigir a data" onclick={() => comSelecao("data")}><Icone nome="calendario" /></button>
+    <button class="icone" title="Apresentação de slides com as selecionadas" onclick={() => comSelecao("slides")}><Icone nome="slides" /></button>
+    <button class="icone" title="Criar vídeo (MP4 com música) com as selecionadas" onclick={() => comSelecao("video")}><Icone nome="filme" /></button>
+    {#if tela === "marcador"}
+      <button class="icone" title="Tirar deste marcador (a foto continua no app)" onclick={() => comSelecao("remover-marcador")}><Icone nome="removerDoAlbum" /></button>
+    {/if}
+    {#if tela === "album"}
+      <button class="icone" title="Remover do álbum (a foto continua no app)" onclick={() => comSelecao("remover-do-album")}><Icone nome="removerDoAlbum" /></button>
+      <button class="icone" title="Usar como capa do álbum" disabled={n !== 1} onclick={() => comSelecao("capa")}><Icone nome="capa" /></button>
+    {/if}
+    <button class="icone" title={tela === "arquivo" ? "Desarquivar: voltar para Fotos (Shift+A)" : "Arquivar (Shift+A)"} onclick={() => comSelecao("arquivar")}>
+      <Icone nome={tela === "arquivo" ? "desarquivar" : "arquivar"} />
+    </button>
+    <button class="icone" title="Mover para a pasta trancada" onclick={() => comSelecao("trancar")}><Icone nome="cadeado" /></button>
+    <button class="icone perigoso" title="Mandar para a lixeira (Delete)" onclick={() => comSelecao("lixeira")}><Icone nome="lixeira" /></button>
+    <span class="divisor"></span>
+  {/if}
+  <button class="icone" title="Mostrar na pasta" disabled={n !== 1} onclick={() => comSelecao("pasta")}><Icone nome="pasta" /></button>
+  <button class="icone" title="Baixar (Shift+D)" onclick={() => comSelecao("baixar")}><Icone nome="baixar" /></button>
+</header>

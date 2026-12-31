@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Álbum</title>
+<link rel="icon" type="image/svg+xml" href="/web/icone.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/web/icone-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/web/icone-192.png">
+<link rel="apple-touch-icon" href="/web/icone-192.png">
+<script>
+  // Tema antes de desenhar, para não piscar.
+  try {
+    const t = localStorage.getItem("tema");
+    document.documentElement.dataset.tema = t || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "escuro");
+  } catch (e) {}
+</script>
+  <script type="module" crossorigin src="/web/assets/index-DY6C4tG2.js"></script>
+  <link rel="stylesheet" crossorigin href="/web/assets/index-DWrQIbpY.css">
+</head>
+<body></body>
+</html>

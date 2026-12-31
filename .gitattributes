@@ -1,0 +1,16 @@
+* text=auto
+*.bat text eol=crlf
+biblioteca-teste/arquivos/** -text -diff
+*.jpg -text
+*.jpeg -text
+*.png -text
+*.heic -text
+*.HEIC -text
+*.mp4 -text
+*.mkv -text
+*.avi -text
+*.webp -text
+*.gif -text
+*.db -text
+*.ps1 -text
+.appfotos-ignorar -text

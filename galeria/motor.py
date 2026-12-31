@@ -1,0 +1,709 @@
+"""O "motor" que trabalha em segundo plano (Regra 7).
+
+- Fila de tarefas guardada no banco: se o PC desligar, continua de onde parou.
+- Monitor de HDs: a cada poucos segundos vê quem conectou/desconectou.
+  HD cadastrado que volta -> varre as bibliotecas dele.
+- Vigia de pastas: o Windows avisa quando um arquivo aparece/some, e o app
+  atualiza só aquele arquivo, sem varrer tudo.
+- Pode ser pausado a qualquer momento.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from datetime import datetime
+from typing import Callable
+
+from galeria import caminhos
+from galeria.banco import backup_diario, conectar
+from galeria.config import Pastas, carregar_config
+from galeria import geracao, momentos, organizacao, series
+from galeria.externos import (
+    RAIZ_PROJETO,
+    codificadores_ffmpeg,
+    localizar_exiftool,
+    localizar_ffmpeg,
+    versao_exiftool,
+    versao_ffmpeg,
+)
+from galeria.metadados import ExifTool
+from galeria.sistema import janela_em_tela_cheia, mandar_para_lixeira, nucleos
+from galeria.unidades import UnidadeDetectada, detectar_unidades
+from galeria.varredura import (
+    Interrompido,
+    Progresso,
+    UnidadeIndisponivel,
+    atualizar_caminhos,
+    processar_pendentes,
+    varrer_biblioteca,
+)
+
+log = logging.getLogger(__name__)
+
+INTERVALO_MONITOR = 5.0
+ESPERA_VIGIA = 4.0
+REVARRER_A_CADA_HORAS = 6
+TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto"}
+ESPERA_TELA_CHEIA = 15.0
+
+
+class Motor:
+    def __init__(self, pastas: Pastas, detector: Callable[[], list[UnidadeDetectada]] | None = None,
+                 vigiar_pastas: bool = True, pasta_backup_extra: Path | None = None):
+        self.pastas = pastas
+        self.pasta_backup_extra = pasta_backup_extra
+        self.detector = detector or detectar_unidades
+        self.vigiar_pastas = vigiar_pastas
+        # Duas conexões: uma só do trabalho pesado (sem trava, só a thread de
+        # trabalho usa) e outra para operações rápidas (fila, HDs, vigia, estado).
+        self.con: sqlite3.Connection = conectar(pastas.arquivo_banco)
+        self.con_trabalho: sqlite3.Connection = conectar(pastas.arquivo_banco)
+        self.trava = threading.RLock()
+        self.parar = threading.Event()
+        self.pausado = threading.Event()
+        self.acordar = threading.Event()
+        self.progresso = Progresso()
+        self.ritmo = Ritmo(pastas.raiz / "ritmo.json")
+        self.tarefa_atual: dict | None = None
+        self.ultimo_erro: str | None = None
+        self.unidades: dict[str, UnidadeDetectada] = {}
+        self._threads: list[threading.Thread] = []
+        self.ao_chegar: list = []           # funções chamadas quando um HD é conectado (ex.: backup automático)
+        self._observador = None
+        self._vigiados: dict[int, object] = {}
+        self._eventos: dict[str, float] = {}
+        self._trava_eventos = threading.Lock()
+
+        self.exiftool_caminho = localizar_exiftool()
+        self.exiftool_versao = versao_exiftool(self.exiftool_caminho) if self.exiftool_caminho else None
+        self.exiftool = ExifTool(self.exiftool_caminho) if self.exiftool_versao else None
+        if not self.exiftool:
+            log.error("ExifTool não encontrado: a leitura de fotos fica parada até ele existir.")
+        self.ffmpeg = localizar_ffmpeg()
+        self.ffmpeg_versao = versao_ffmpeg(self.ffmpeg) if self.ffmpeg else None
+        if not self.ffmpeg_versao:
+            self.ffmpeg = None
+            log.error("FFmpeg não encontrado: miniaturas de vídeo ficam paradas.")
+        self._codificadores: set[str] | None = None
+        self._tela_cheia = (0.0, False)
+        self.esperando_tela_cheia = False
+
+        with self.trava:
+            # Regra 7: tarefas que estavam rodando quando o app fechou voltam para a fila.
+            self.con.execute("UPDATE tarefas SET status = 'pendente' WHERE status = 'rodando'")
+            self.con.execute("UPDATE varreduras SET status = 'interrompida' WHERE status = 'rodando'")
+
+    # ------------------------------------------------------------------ ciclo de vida
+
+    def iniciar(self) -> None:
+        self.atualizar_unidades()
+        with self.trava:
+            for b in self.con.execute("SELECT id FROM bibliotecas WHERE ativa = 1").fetchall():
+                self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
+        self.enfileirar("processar_pendentes", {})
+        self._enfileirar_etapa2()
+        self.enfileirar("lixeira_automatica", {}, prioridade=-3)
+        for alvo, nome in ((self._laco_trabalho, "motor-trabalho"), (self._laco_monitor, "motor-monitor")):
+            t = threading.Thread(target=alvo, name=nome, daemon=True)
+            t.start()
+            self._threads.append(t)
+        if self.vigiar_pastas:
+            self._iniciar_vigia()
+
+    def encerrar(self) -> None:
+        self.parar.set()
+        self.acordar.set()
+        if self._observador is not None:
+            try:
+                self._observador.stop()
+                self._observador.join(timeout=5)
+            except Exception:  # noqa: BLE001
+                pass
+        for t in self._threads:
+            t.join(timeout=10)
+        self.con.close()
+        self.con_trabalho.close()
+
+    def pausar(self) -> None:
+        self.pausado.set()
+
+    def retomar(self) -> None:
+        self.pausado.clear()
+        self.acordar.set()
+
+    # ------------------------------------------------------------------ fila
+
+    def _enfileirar_etapa2(self) -> None:
+        self.enfileirar("reler_metadados", {}, prioridade=0)
+        self.enfileirar("agrupar", {}, prioridade=0)
+        self.enfileirar("series", {}, prioridade=0)
+        self.enfileirar("momentos", {}, prioridade=0)
+        self.enfileirar("gerar_miniaturas", {}, prioridade=-1)
+        if carregar_config(self.pastas).get("ia_ligada"):
+            self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
+        self.enfileirar("preparar_videos", {}, prioridade=-2)
+
+    @property
+    def codificadores(self) -> set[str]:
+        if self._codificadores is None:
+            self._codificadores = codificadores_ffmpeg(self.ffmpeg) if self.ffmpeg else set()
+        return self._codificadores
+
+    def tela_cheia(self) -> bool:
+        """Consulta a cada 3 s se há um jogo/vídeo em tela cheia na frente."""
+        momento, valor = self._tela_cheia
+        if time.time() - momento > 3:
+            if carregar_config(self.pastas).get("pausar_em_tela_cheia", True):
+                valor = janela_em_tela_cheia()
+            else:
+                valor = False
+            self._tela_cheia = (time.time(), valor)
+        return valor
+
+    def enfileirar(self, tipo: str, dados: dict, prioridade: int = 0) -> int | None:
+        texto = json.dumps(dados, sort_keys=True)
+        with self.trava:
+            existe = self.con.execute(
+                "SELECT id FROM tarefas WHERE tipo = ? AND dados = ? AND status = 'pendente'", (tipo, texto)
+            ).fetchone()
+            if existe:
+                return existe["id"]
+            cur = self.con.execute(
+                "INSERT INTO tarefas (tipo, dados, prioridade) VALUES (?, ?, ?)", (tipo, texto, prioridade)
+            )
+        self.acordar.set()
+        return cur.lastrowid
+
+    def _proxima_tarefa(self):
+        with self.trava:
+            t = self.con.execute(
+                "SELECT * FROM tarefas WHERE status = 'pendente' ORDER BY prioridade DESC, id LIMIT 1"
+            ).fetchone()
+            if t:
+                self.con.execute(
+                    "UPDATE tarefas SET status = 'rodando', iniciada_em = ?, tentativas = tentativas + 1 WHERE id = ?",
+                    (datetime.now().isoformat(timespec="seconds"), t["id"]),
+                )
+            return t
+
+    def _finalizar_tarefa(self, tarefa_id: int, status: str, erro: str | None = None) -> None:
+        with self.trava:
+            self.con.execute(
+                "UPDATE tarefas SET status = ?, erro = ?, concluida_em = ? WHERE id = ?",
+                (status, erro, datetime.now().isoformat(timespec="seconds"), tarefa_id),
+            )
+            # Não deixa a tabela crescer para sempre.
+            self.con.execute(
+                "DELETE FROM tarefas WHERE status = 'concluida' AND id < (SELECT MAX(id) - 500 FROM tarefas)"
+            )
+
+    def _laco_trabalho(self) -> None:
+        while not self.parar.is_set():
+            if self.pausado.is_set():
+                self.progresso.fase = "pausado"
+                self.acordar.wait(1.0)
+                self.acordar.clear()
+                continue
+            tarefa = self._proxima_tarefa()
+            if tarefa is None:
+                self.progresso.fase = "parado"
+                self.progresso.atual = None
+                self.tarefa_atual = None
+                self.acordar.wait(5.0)
+                self.acordar.clear()
+                continue
+            self.tarefa_atual = {"id": tarefa["id"], "tipo": tarefa["tipo"], "dados": json.loads(tarefa["dados"])}
+            pesada = tarefa["tipo"] in TAREFAS_PESADAS
+            if pesada and self.tela_cheia():
+                self._devolver_por_tela_cheia(tarefa["id"])
+                continue
+            try:
+                self._executar(tarefa["tipo"], json.loads(tarefa["dados"]))
+                self._finalizar_tarefa(tarefa["id"], "concluida")
+            except Interrompido:
+                # Pausa, fechamento ou jogo em tela cheia: volta para a fila.
+                with self.trava:
+                    self.con.execute("UPDATE tarefas SET status = 'pendente', tentativas = tentativas - 1 "
+                                     "WHERE id = ?", (tarefa["id"],))
+                if self.parar.is_set():
+                    return
+                if pesada and self.tela_cheia():
+                    self._devolver_por_tela_cheia(None)
+            except UnidadeIndisponivel as erro:
+                log.info("Tarefa %s adiada: %s", tarefa["tipo"], erro)
+                self._finalizar_tarefa(tarefa["id"], "concluida", str(erro))
+            except Exception as erro:  # noqa: BLE001
+                log.exception("Tarefa %s falhou", tarefa["tipo"])
+                self.ultimo_erro = f"{tarefa['tipo']}: {erro}"
+                status = "pendente" if tarefa["tentativas"] + 1 < 3 else "falhou"
+                self._finalizar_tarefa(tarefa["id"], status, str(erro)[:500])
+                time.sleep(2)
+
+    def _devolver_por_tela_cheia(self, tarefa_id: int | None) -> None:
+        if tarefa_id is not None:
+            with self.trava:
+                self.con.execute("UPDATE tarefas SET status = 'pendente', tentativas = tentativas - 1 WHERE id = ?",
+                                 (tarefa_id,))
+        self.esperando_tela_cheia = True
+        self.progresso.fase = "aguardando"
+        self.progresso.atual = "Jogo ou vídeo em tela cheia: o trabalho pesado espera para não pesar o PC."
+        self.tarefa_atual = None
+        self.parar.wait(ESPERA_TELA_CHEIA)
+        self.esperando_tela_cheia = False
+
+    def _parada(self, pesada: bool = False) -> threading.Event:
+        """Evento que fica 'ligado' quando é preciso parar (fechar o app, pausar ou jogo em tela cheia)."""
+        motor = self
+
+        class _Combinado(threading.Event):
+            def is_set(self_inner) -> bool:  # noqa: N805
+                if motor.parar.is_set() or motor.pausado.is_set():
+                    return True
+                return pesada and motor.tela_cheia()
+
+        return _Combinado()
+
+    def _executar(self, tipo: str, dados: dict) -> None:
+        con = self.con_trabalho
+        config = carregar_config(self.pastas)
+        fuso = config.get("fuso_padrao", "America/Sao_Paulo")
+        if tipo == "varrer_biblioteca":
+            bib_id = dados["biblioteca_id"]
+            linha = con.execute(
+                """SELECT b.*, u.serial FROM bibliotecas b JOIN unidades u ON u.id = b.unidade_id
+                   WHERE b.id = ? AND b.ativa = 1""", (bib_id,)
+            ).fetchone()
+            if linha is None:
+                return
+            unidade = self.unidades.get(linha["serial"])
+            if unidade is None:
+                raise UnidadeIndisponivel("a unidade desta biblioteca está desconectada")
+            resumo = varrer_biblioteca(
+                con, bib_id, unidade.raiz,
+                pastas_excluidas=[str(self.pastas.raiz), str(RAIZ_PROJETO)],
+                progresso=self.progresso, parar=self._parada(),
+            )
+            log.info("Varredura de '%s': %s", linha["nome"], resumo)
+            self.enfileirar("processar_pendentes", {})
+        elif tipo == "processar_pendentes":
+            if not self.exiftool:
+                raise UnidadeIndisponivel("ExifTool não encontrado")
+            resumo = processar_pendentes(
+                con, self.exiftool, self._raizes_conectadas(con), fuso,
+                progresso=self.progresso, parar=self._parada(),
+            )
+            if self._parada().is_set():
+                raise Interrompido()
+            log.info("Processamento: %s", resumo)
+            self._enfileirar_etapa2()
+        elif tipo == "reler_metadados":
+            if not self.exiftool:
+                return
+            n = geracao.reler_metadados(con, self.exiftool, self._raizes_conectadas(con), fuso,
+                                        progresso=self.progresso, parar=self._parada())
+            if n:
+                log.info("Metadados relidos: %d mídia(s)", n)
+        elif tipo == "agrupar":
+            log.info("Agrupamento: %s", geracao.agrupar(con))
+        elif tipo == "series":
+            series.atualizar_albuns(con)
+        elif tipo == "momentos":
+            momentos.atualizar(con)
+        elif tipo == "ia":
+            from galeria import ia
+            if not config.get("ia_ligada"):
+                return
+            if not ia.modelo_pronto(config):
+                if config.get("ia_rostos", True) is not False and ia.modelo_pronto(config, ia.ROSTOS):
+                    self.enfileirar("rostos", {}, prioridade=-2)
+                if ia.texto_ligado(config) and ia.texto_pronto(config):
+                    self.enfileirar("texto", {}, prioridade=-3)
+                return
+            resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+                                  parar=self._parada(pesada=True))
+            if resumo["feitas"] or resumo["erros"]:
+                log.info("IA: %s", resumo)
+            if config.get("ia_rostos", True) is not False and ia.modelo_pronto(config, ia.ROSTOS):
+                self.enfileirar("rostos", {}, prioridade=-2)
+            if ia.texto_ligado(config) and ia.texto_pronto(config):
+                self.enfileirar("texto", {}, prioridade=-3)
+        elif tipo == "texto":
+            from galeria import ia, texto
+            if not config.get("ia_ligada") or not ia.texto_ligado(config) or not ia.texto_pronto(config):
+                return
+            resumo = texto.ler_textos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+                                      parar=self._parada(pesada=True))
+            if resumo["fotos"] or resumo["erros"]:
+                log.info("IA (texto): %s", resumo)
+        elif tipo == "rostos":
+            from galeria import ia, rostos
+            if not config.get("ia_ligada") or config.get("ia_rostos", True) is False \
+                    or not ia.modelo_pronto(config, ia.ROSTOS):
+                return
+            resumo = rostos.ler_rostos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+                                       parar=self._parada(pesada=True))
+            if resumo["fotos"] or resumo["erros"]:
+                log.info("IA (rostos): %s", resumo)
+            self.enfileirar("agrupar_rostos", {}, prioridade=-2)
+        elif tipo == "agrupar_rostos":
+            from galeria import rostos
+            r = rostos.agrupar(con)
+            if r["atribuidos"]:
+                log.info("Pessoas: %s", r)
+        elif tipo == "lixeira_automatica":
+            self._lixeira_automatica(con, config)
+        elif tipo == "gerar_miniaturas":
+            padrao = max(1, min(4, nucleos() // 2))
+            resumo = geracao.gerar_miniaturas_pendentes(
+                con, self.pastas.miniaturas, self._raizes_conectadas(con), self.exiftool_caminho, self.ffmpeg,
+                progresso=self.progresso, parar=self._parada(pesada=True),
+                trabalhadores=int(config.get("trabalhadores_miniaturas") or padrao),
+            )
+            if resumo["feitas"] or resumo["erros"]:
+                log.info("Miniaturas: %s", resumo)
+        elif tipo == "preparar_videos":
+            if not self.ffmpeg:
+                return
+            resumo = geracao.preparar_videos_pendentes(
+                con, self.pastas.miniaturas, self._raizes_conectadas(con), self.ffmpeg, self.codificadores,
+                progresso=self.progresso, parar=self._parada(pesada=True),
+                limite_minutos=float(config.get("converter_videos_ate_minutos") or 10),
+            )
+            if any(resumo.values()):
+                log.info("Vídeos: %s", resumo)
+        else:
+            log.warning("Tipo de tarefa desconhecido: %s", tipo)
+
+    def _lixeira_automatica(self, con: sqlite3.Connection, config: dict) -> None:
+        """O que está na lixeira do app há mais de N dias (padrão 30) vai para a Lixeira do Windows,
+        do mesmo jeito que "Excluir para sempre" (pedido do Wesley). Cópia em HD desconectado: a
+        foto continua na lixeira do app e sai quando o HD voltar."""
+        dias = int(config.get("lixeira_dias") or 0)
+        if dias <= 0:
+            return
+        ids = [r[0] for r in con.execute(
+            "SELECT id FROM midias WHERE na_lixeira_em IS NOT NULL "
+            "AND na_lixeira_em <= datetime('now', 'localtime', ?)", (f"-{dias} days",))]
+        if not ids:
+            return
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            r = organizacao.excluir_para_sempre(con, ids, self._raizes_conectadas(con), self.pastas.miniaturas,
+                                                mandar_para_lixeira, True)
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        log.info("Lixeira automática (%d dias): %d item(ns), %d arquivo(s) para a Lixeira do Windows%s",
+                 dias, r.get("midias", 0), r.get("arquivos", 0),
+                 f"; {len(r['falhas'])} falha(s)" if r.get("falhas") else "")
+
+    def _raizes_conectadas(self, con: sqlite3.Connection) -> dict[int, str]:
+        raizes = {}
+        for u in con.execute("SELECT id, serial FROM unidades").fetchall():
+            d = self.unidades.get(u["serial"])
+            if d:
+                raizes[u["id"]] = d.raiz
+        return raizes
+
+    # ------------------------------------------------------------------ HDs
+
+    def atualizar_unidades(self) -> tuple[set[str], set[str]]:
+        try:
+            detectadas = {u.serial: u for u in self.detector()}
+        except Exception:  # noqa: BLE001
+            log.exception("Falha ao detectar unidades")
+            return set(), set()
+        anteriores = set(self.unidades)
+        self.unidades = detectadas
+        chegaram = set(detectadas) - anteriores
+        sairam = anteriores - set(detectadas)
+        if not chegaram and not sairam and getattr(self, "_unidades_gravadas", False):
+            return chegaram, sairam
+        self._unidades_gravadas = True
+        with self.trava:
+            self.con.execute("UPDATE unidades SET conectada = 0")
+            for serial, u in detectadas.items():
+                self.con.execute(
+                    "UPDATE unidades SET conectada = 1, ultima_letra = ?, vista_em = ? WHERE serial = ?",
+                    (u.letra, datetime.now().isoformat(timespec="seconds"), serial),
+                )
+        return chegaram, sairam
+
+    def atualizar_tudo(self) -> dict:
+        """Botão "Atualizar": procura HDs novos, varre de novo todas as pastas e HDs do álbum que estão
+        conectados e tenta outra vez os arquivos que deram erro passageiro (permissão, falha de leitura)."""
+        from galeria.varredura import FALHA_LEITURA, SEM_PERMISSAO
+        chegaram, _ = self.atualizar_unidades()
+        with self.trava:
+            conectadas = [u["id"] for u in self.con.execute("SELECT id, serial FROM unidades").fetchall()
+                          if u["serial"] in self.unidades]
+            bibs = self.con.execute(
+                f"""SELECT id FROM bibliotecas WHERE ativa = 1 AND unidade_id IN ({','.join('?' * len(conectadas))})""",
+                conectadas).fetchall() if conectadas else []
+            tentar = 0
+            if conectadas:
+                # um UPDATE só: o próprio SQLite faz dele uma transação (nada fica preso pela metade)
+                tentar = self.con.execute(
+                    f"""UPDATE arquivos SET status = 'pendente'
+                        WHERE status = 'erro' AND (erro LIKE ? || '%' OR erro LIKE ? || '%')
+                          AND unidade_id IN ({','.join('?' * len(conectadas))})""",
+                    (SEM_PERMISSAO, FALHA_LEITURA, *conectadas)).rowcount
+        for b in bibs:
+            self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=2)
+        self.enfileirar("processar_pendentes", {})
+        log.info("Atualizar: %d HD(s) novo(s), %d pasta(s)/HD(s) para varrer, %d arquivo(s) com erro de novo.",
+                 len(chegaram), len(bibs), tentar)
+        return {"hds_novos": len(chegaram), "varrendo": len(bibs), "tentar_de_novo": tentar,
+                "hds_conectados": len(conectadas)}
+
+    def _backup_diario(self) -> None:
+        try:
+            with self.trava:
+                backup_diario(self.con, self.pastas, self.pasta_backup_extra)
+        except Exception as erro:  # noqa: BLE001
+            log.warning("Backup diário do banco falhou: %s", erro)
+
+    def _laco_monitor(self) -> None:
+        ultima_revarredura = time.time()
+        self._backup_diario()
+        ultimo_backup = time.time()
+        while not self.parar.wait(INTERVALO_MONITOR):
+            if time.time() - ultimo_backup > 3600:   # app aberto por dias: confere de hora em hora
+                ultimo_backup = time.time()
+                self._backup_diario()
+                self.enfileirar("lixeira_automatica", {}, prioridade=-3)
+            chegaram, sairam = self.atualizar_unidades()
+            if chegaram and self._threads:
+                with self.trava:
+                    bibs = self.con.execute(
+                        f"""SELECT b.id FROM bibliotecas b JOIN unidades u ON u.id = b.unidade_id
+                            WHERE b.ativa = 1 AND u.serial IN ({','.join('?' * len(chegaram))})""",
+                        list(chegaram),
+                    ).fetchall()
+                for b in bibs:
+                    log.info("HD conectado: varrendo biblioteca %s", b["id"])
+                    self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
+                self.enfileirar("processar_pendentes", {})
+                self.enfileirar("lixeira_automatica", {}, prioridade=-3)
+            if chegaram:
+                for funcao in list(self.ao_chegar):
+                    try:
+                        funcao(chegaram)
+                    except Exception:  # noqa: BLE001
+                        log.exception("Falha ao avisar que um HD chegou")
+            if sairam:
+                log.info("HD(s) desconectado(s): %s (nada é apagado)", ", ".join(sairam))
+            if chegaram or sairam:
+                self._reconfigurar_vigia()
+            self._despachar_eventos()
+            if time.time() - ultima_revarredura > REVARRER_A_CADA_HORAS * 3600:
+                ultima_revarredura = time.time()
+                with self.trava:
+                    for b in self.con.execute("SELECT id FROM bibliotecas WHERE ativa = 1").fetchall():
+                        self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]})
+
+    # ------------------------------------------------------------------ vigia de pastas
+
+    def _iniciar_vigia(self) -> None:
+        try:
+            from watchdog.observers import Observer
+        except ImportError:
+            log.warning("watchdog não instalado: vigia de pastas desligado")
+            return
+        self._observador = Observer()
+        self._observador.daemon = True
+        self._observador.start()
+        self._reconfigurar_vigia()
+
+    def _reconfigurar_vigia(self) -> None:
+        if self._observador is None:
+            return
+        from watchdog.events import FileSystemEventHandler
+
+        motor = self
+
+        class Manipulador(FileSystemEventHandler):
+            def on_any_event(self, evento):  # noqa: N802
+                # Só criar/apagar/mover/alterar. Abrir/ler arquivo (o próprio app
+                # lendo as fotos) não conta, senão viraria um ciclo.
+                if evento.is_directory or evento.event_type not in ("created", "deleted", "moved", "modified"):
+                    return
+                for c in (getattr(evento, "src_path", None), getattr(evento, "dest_path", None)):
+                    if c:
+                        with motor._trava_eventos:
+                            motor._eventos[str(c)] = time.time()
+
+        with self.trava:
+            bibs = self.con.execute(
+                """SELECT b.id, b.caminho_relativo, b.vigiar, u.serial FROM bibliotecas b
+                   JOIN unidades u ON u.id = b.unidade_id WHERE b.ativa = 1"""
+            ).fetchall()
+        desejadas = {}
+        for b in bibs:
+            u = self.unidades.get(b["serial"])
+            if u and b["vigiar"]:
+                desejadas[b["id"]] = caminhos.juntar(u.raiz, b["caminho_relativo"])
+        for bib_id in list(self._vigiados):
+            if bib_id not in desejadas:
+                try:
+                    self._observador.unschedule(self._vigiados.pop(bib_id))
+                except Exception:  # noqa: BLE001
+                    pass
+        for bib_id, pasta in desejadas.items():
+            if bib_id in self._vigiados:
+                continue
+            try:
+                self._vigiados[bib_id] = self._observador.schedule(Manipulador(), pasta, recursive=True)
+                log.info("Vigiando %s", pasta)
+            except Exception as erro:  # noqa: BLE001
+                log.warning("Não consegui vigiar %s: %s", pasta, erro)
+
+    def _despachar_eventos(self) -> None:
+        agora = time.time()
+        with self._trava_eventos:
+            prontos = [c for c, t in self._eventos.items() if agora - t >= ESPERA_VIGIA]
+            for c in prontos:
+                del self._eventos[c]
+        if not prontos:
+            return
+        total = 0
+        with self.trava:
+            for serial, u in self.unidades.items():
+                linha = self.con.execute("SELECT id FROM unidades WHERE serial = ?", (serial,)).fetchone()
+                if not linha:
+                    continue
+                daqui = [c for c in prontos if caminhos.relativo(u.raiz, c) is not None]
+                if daqui:
+                    self.con.execute("BEGIN IMMEDIATE")
+                    try:
+                        total += atualizar_caminhos(self.con, linha["id"], u.raiz, daqui)
+                        self.con.execute("COMMIT")
+                    except BaseException:
+                        self.con.execute("ROLLBACK")
+                        raise
+        if total:
+            log.info("Vigia: %d arquivo(s) mudaram", total)
+            self.enfileirar("processar_pendentes", {})
+
+    # ------------------------------------------------------------------ estado
+
+    def estado(self) -> dict:
+        with self.trava:
+            fila = self.con.execute("SELECT COUNT(*) FROM tarefas WHERE status = 'pendente'").fetchone()[0]
+            pendentes = self.con.execute("SELECT COUNT(*) FROM arquivos WHERE status = 'pendente'").fetchone()[0]
+            fases = self.con.execute(
+                """SELECT (SELECT COUNT(*) FROM midias WHERE miniatura_status = 'pendente') AS miniaturas,
+                          (SELECT COUNT(*) FROM midias WHERE video_status = 'pendente') AS videos""").fetchone()
+            esperado = None
+            if self.progresso.fase == "varrendo" and self.tarefa_atual:
+                bib = (self.tarefa_atual.get("dados") or {}).get("biblioteca_id")
+                ultima = self.con.execute(
+                    "SELECT encontrados FROM varreduras WHERE biblioteca_id = ? AND status = 'concluida' "
+                    "ORDER BY id DESC LIMIT 1", (bib,)).fetchone() if bib else None
+                esperado = ultima["encontrados"] if ultima else None
+        p = self.progresso
+        self.ritmo.anotar(p.fase, p.feitos)
+        previsao = self.ritmo.prever(
+            fase=p.fase, feitos=p.feitos, total=p.total, esperado_varredura=esperado,
+            arquivos=pendentes, miniaturas=fases["miniaturas"], videos=fases["videos"],
+            parado=self.pausado.is_set() or self.esperando_tela_cheia)
+        return {
+            "previsao": previsao,
+            "pausado": self.pausado.is_set(),
+            "progresso": self.progresso.como_dict(),
+            "tarefa": self.tarefa_atual,
+            "tarefas_na_fila": fila,
+            "arquivos_pendentes": pendentes,
+            "exiftool": self.exiftool_versao,
+            "exiftool_ok": self.exiftool is not None,
+            "ffmpeg": self.ffmpeg_versao,
+            "placa_de_video": "h264_nvenc" in self.codificadores if self.ffmpeg else False,
+            "tela_cheia": self.esperando_tela_cheia,
+            "ultimo_erro": self.ultimo_erro,
+        }
+
+
+# Quanto o app costuma fazer por segundo em cada fase (aprende enquanto trabalha).
+RITMO_INICIAL = {"varrendo": 400.0, "processando": 15.0, "miniaturas": 8.0, "videos": 0.05, "relendo": 30.0,
+                 "ia": 10.0, "rostos": 5.0, "texto": 2.0}
+
+
+class Ritmo:
+    """Mede o ritmo de cada fase e estima quanto falta para tudo ficar em dia.
+    Na fase atual usa a média desde que ela começou; nas próximas, o ritmo da última vez
+    (guardado em ritmo.json, para a previsão já começar boa da próxima vez que o app abrir)."""
+
+    def __init__(self, arquivo: Path | None = None):
+        self.arquivo = arquivo
+        self.por_segundo = dict(RITMO_INICIAL)
+        if arquivo is not None:
+            try:
+                salvo = json.loads(arquivo.read_text(encoding="utf-8"))
+                self.por_segundo.update({k: float(v) for k, v in salvo.items() if k in RITMO_INICIAL and float(v) > 0})
+            except (OSError, ValueError, TypeError):
+                pass
+        self._inicio: tuple[str, int, float] | None = None   # (fase, feitos, quando) no começo da medição
+
+    def anotar(self, fase: str, feitos: int, agora: float | None = None) -> None:
+        agora = time.monotonic() if agora is None else agora
+        if self._inicio is None or self._inicio[0] != fase or feitos < self._inicio[1]:
+            self._inicio = (fase, feitos, agora)
+            return
+        _, antes, quando = self._inicio
+        passou = agora - quando
+        if fase in self.por_segundo and passou >= 2 and feitos > antes:
+            self.por_segundo[fase] = (feitos - antes) / passou
+            if self.arquivo is not None and int(passou) % 30 < 3:
+                self._salvar()
+
+    def _salvar(self) -> None:
+        try:
+            self.arquivo.write_text(json.dumps({k: round(v, 3) for k, v in self.por_segundo.items()}), encoding="utf-8")
+        except OSError:
+            pass
+
+    def prever(self, fase: str, feitos: int, total: int | None, esperado_varredura: int | None,
+               arquivos: int, miniaturas: int, videos: int, parado: bool) -> dict:
+        """{"segundos": total estimado (None = ainda contando), "etapas": [...]} na ordem do trabalho."""
+        r = self.por_segundo
+        etapas = []
+        contando = False
+        if fase == "varrendo":
+            if esperado_varredura and esperado_varredura > feitos:
+                etapas.append(("varrendo", feitos, esperado_varredura, (esperado_varredura - feitos) / r["varrendo"]))
+            else:
+                contando = not esperado_varredura
+                etapas.append(("varrendo", feitos, None, 0.0))
+        # arquivos encontrados e ainda não lidos (+ as miniaturas que eles vão precisar)
+        if fase == "processando" and total:
+            restante = max(0, total - feitos)
+            etapas.append(("processando", feitos, total, restante / r["processando"]))
+            novos = restante
+        else:
+            etapas.append(("processando", 0, arquivos, arquivos / r["processando"]))
+            novos = arquivos
+        if fase == "miniaturas" and total:
+            restante = max(0, total - feitos)
+            etapas.append(("miniaturas", feitos, total, (restante + novos) / r["miniaturas"]))
+        else:
+            etapas.append(("miniaturas", 0, miniaturas + novos, (miniaturas + novos) / r["miniaturas"]))
+        if fase == "videos" and total:
+            etapas.append(("videos", feitos, total, max(0, total - feitos) / r["videos"]))
+        else:
+            etapas.append(("videos", 0, videos, videos / r["videos"]))
+        segundos = sum(e[3] for e in etapas)
+        return {
+            "segundos": None if contando else round(segundos),
+            "contando": contando,
+            "parado": parado,
+            "ritmo": {k: round(v, 2) for k, v in r.items()},
+            "etapas": [{"fase": f, "feitos": a, "total": t, "segundos": round(s)} for f, a, t, s in etapas
+                       if t or f == fase],
+        }
+

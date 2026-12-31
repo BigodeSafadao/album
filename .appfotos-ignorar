@@ -1,0 +1,4 @@
+Esta pasta e a do proprio AppFotos.
+O arquivo .appfotos-ignorar faz o app pular a pasta (e as subpastas) na hora de procurar fotos,
+para as imagens de teste e da tela nao aparecerem entre as suas fotos.
+Da para usar o mesmo truque em qualquer pasta: crie dentro dela um arquivo chamado .appfotos-ignorar (ou .nomedia).

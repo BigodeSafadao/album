@@ -1,0 +1,345 @@
+"""Etapa 7.2 — Pessoas: achar os rostos nas fotos e juntar os da mesma pessoa.
+
+Como o Immich faz (Regra 14: as ideias e os modelos, não o código):
+1. **Achar** os rostos: SCRFD (det_10g) na foto reduzida para 640 px -> caixa, nota e 5 pontos (olhos, nariz,
+   cantos da boca).
+2. **Alinhar** cada rosto pelos 5 pontos num quadrado de 112 px (igual para todo mundo: olhos no mesmo lugar).
+3. **Descrever**: ArcFace transforma o rosto alinhado num vetor de 512 números; rostos da mesma pessoa dão
+   vetores parecidos (cosseno alto).
+4. **Juntar**: cada rosto novo vai para a pessoa do rosto conhecido mais parecido (se for parecido o bastante);
+   os que sobram formam pessoas novas quando há pelo menos 3 rostos parecidos entre si (como o DBSCAN do Immich).
+
+Tudo no PC, pela prévia (1920 px) que o app já gerou: não precisa do HD das fotos conectado.
+Nada é escrito nas fotos. Nomes, junções e correções ficam só no banco do app.
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+
+import numpy as np
+
+from galeria import ia
+
+log = logging.getLogger(__name__)
+
+TAMANHO_DETECCAO = 640
+NOTA_MINIMA = 0.7          # como o Immich (rostos com nota menor costumam ser falsos)
+IOU_NMS = 0.4
+MENOR_LADO = 28            # rostos menores que isso (em px da prévia) ficam de fora: o vetor sai ruim
+LIMIAR = 0.5               # cosseno >= 0,5 (distância <= 0,5, o padrão do Immich) = mesma pessoa
+MINIMO_ROSTOS = 3          # rostos parecidos para virar uma pessoa nova
+LOTE = 16
+ARCFACE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
+                    [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float32)
+
+
+# ============================================================================ achar e descrever
+
+def _nms(caixas: np.ndarray, notas: np.ndarray, limite: float = IOU_NMS) -> list[int]:
+    ordem = np.argsort(-notas)
+    area = np.maximum(0, caixas[:, 2] - caixas[:, 0]) * np.maximum(0, caixas[:, 3] - caixas[:, 1])
+    ficam = []
+    while len(ordem):
+        i = int(ordem[0])
+        ficam.append(i)
+        resto = ordem[1:]
+        x1 = np.maximum(caixas[i, 0], caixas[resto, 0])
+        y1 = np.maximum(caixas[i, 1], caixas[resto, 1])
+        x2 = np.minimum(caixas[i, 2], caixas[resto, 2])
+        y2 = np.minimum(caixas[i, 3], caixas[resto, 3])
+        inter = np.maximum(0, x2 - x1) * np.maximum(0, y2 - y1)
+        iou = inter / np.maximum(area[i] + area[resto] - inter, 1e-9)
+        ordem = resto[iou <= limite]
+    return ficam
+
+
+def _rodar(obj, entrada: dict):
+    """Roda o modelo; se a placa de vídeo falhar, troca para o processador e tenta de novo."""
+    try:
+        return obj.sessao.run(None, entrada)
+    except Exception:  # noqa: BLE001
+        if "DmlExecutionProvider" not in obj.sessao.get_providers():
+            raise
+        log.warning("IA (rostos): a placa de vídeo falhou; seguindo no processador.")
+        obj.sessao = ia._sessao(obj.arquivo, usar_placa=False)
+        return obj.sessao.run(None, entrada)
+
+
+class Detector:
+    """SCRFD: foto -> [(caixa x1,y1,x2,y2, nota, 5 pontos)] em pixels da foto."""
+
+    def __init__(self, arquivo: Path, usar_placa: bool = True):
+        self.arquivo = arquivo
+        self.sessao = ia._sessao(arquivo, usar_placa)
+        self.entrada = self.sessao.get_inputs()[0].name
+
+    def detectar(self, imagem, nota_minima: float = NOTA_MINIMA):
+        from PIL import Image
+        img = imagem.convert("RGB")
+        w, h = img.size
+        t = TAMANHO_DETECCAO
+        escala = t / max(w, h)
+        nw, nh = max(1, int(w * escala)), max(1, int(h * escala))
+        tela = np.zeros((t, t, 3), dtype=np.uint8)            # a foto no canto de cima, o resto preto
+        tela[:nh, :nw] = np.asarray(img.resize((nw, nh), Image.Resampling.BILINEAR))
+        blob = ((tela.astype(np.float32) - 127.5) / 128.0).transpose(2, 0, 1)[None]
+        saidas = _rodar(self, {self.entrada: blob})
+        notas, caixas, pontos = [], [], []
+        for nivel, passo in enumerate((8, 16, 32)):
+            n = t // passo
+            s = np.asarray(saidas[nivel], dtype=np.float32).reshape(-1)
+            d = np.asarray(saidas[nivel + 3], dtype=np.float32).reshape(-1, 4) * passo
+            k = np.asarray(saidas[nivel + 6], dtype=np.float32).reshape(-1, 10) * passo
+            por_celula = max(1, len(s) // (n * n))
+            yy, xx = np.mgrid[:n, :n]
+            centros = np.repeat(np.stack([xx, yy], axis=-1).reshape(-1, 2).astype(np.float32) * passo, por_celula, axis=0)
+            ok = s >= nota_minima
+            if not ok.any():
+                continue
+            c, d, k = centros[ok], d[ok], k[ok]
+            notas.append(s[ok])
+            caixas.append(np.stack([c[:, 0] - d[:, 0], c[:, 1] - d[:, 1], c[:, 0] + d[:, 2], c[:, 1] + d[:, 3]], axis=1))
+            pontos.append(np.tile(c, 5) + k)
+        if not notas:
+            return []
+        notas, caixas, pontos = np.concatenate(notas), np.concatenate(caixas), np.concatenate(pontos)
+        ficam = _nms(caixas, notas)
+        caixas, pontos = caixas / escala, pontos / escala
+        return [(caixas[i], float(notas[i]), pontos[i].reshape(5, 2)) for i in ficam]
+
+
+def _umeyama(origem: np.ndarray, destino: np.ndarray) -> np.ndarray:
+    """Transformação de semelhança (gira, escala, move) que leva os 5 pontos para o modelo -> matriz 2x3."""
+    n = origem.shape[0]
+    mo, md = origem.mean(0), destino.mean(0)
+    oc, dc = origem - mo, destino - md
+    cov = dc.T @ oc / n
+    u, s, vt = np.linalg.svd(cov)
+    sinal = np.diag([1.0, np.sign(np.linalg.det(u @ vt)) or 1.0])
+    r = u @ sinal @ vt
+    escala = np.trace(np.diag(s) @ sinal) / max((oc ** 2).sum() / n, 1e-12)
+    t = md - escala * r @ mo
+    return np.hstack([escala * r, t[:, None]]).astype(np.float64)
+
+
+def alinhar(imagem, pontos: np.ndarray):
+    """Recorta o rosto num quadrado de 112 px com os olhos, o nariz e a boca nos lugares do modelo ArcFace."""
+    from PIL import Image
+    m = _umeyama(np.asarray(pontos, dtype=np.float64), ARCFACE.astype(np.float64))
+    a = m[:, :2]
+    inv = np.linalg.inv(a)
+    t = -inv @ m[:, 2]
+    dados = (inv[0, 0], inv[0, 1], t[0], inv[1, 0], inv[1, 1], t[1])
+    return imagem.convert("RGB").transform((112, 112), Image.Transform.AFFINE, dados, Image.Resampling.BILINEAR)
+
+
+class Reconhecedor:
+    """ArcFace: rosto alinhado (112x112) -> vetor de 512 números (normalizado)."""
+
+    def __init__(self, arquivo: Path, usar_placa: bool = True):
+        self.arquivo = arquivo
+        self.sessao = ia._sessao(arquivo, usar_placa)
+        self.entrada = self.sessao.get_inputs()[0].name
+
+    def vetor(self, rosto_112):
+        a = (np.asarray(rosto_112, dtype=np.float32) - 127.5) / 127.5
+        saida = _rodar(self, {self.entrada: a.transpose(2, 0, 1)[None]})[0]
+        return ia._normalizar(np.asarray(saida).reshape(-1))
+
+
+# ============================================================================ tarefa do motor: ler os rostos
+
+def pendentes(con, limite: int = LOTE) -> list:
+    return con.execute(
+        """SELECT m.id, m.hash FROM midias m LEFT JOIN ia_rostos_lidos l ON l.midia_id = m.id AND l.modelo = ?
+           WHERE l.midia_id IS NULL AND m.miniatura_status = 'ok' AND m.na_lixeira_em IS NULL
+           ORDER BY m.data_local DESC, m.id DESC LIMIT ?""", (ia.ROSTOS["nome"], limite)).fetchall()
+
+
+def contar(con) -> dict:
+    r = con.execute(
+        """SELECT COUNT(*) AS total, SUM(CASE WHEN l.midia_id IS NOT NULL THEN 1 ELSE 0 END) AS feitas,
+                  SUM(CASE WHEN l.erro IS NOT NULL THEN 1 ELSE 0 END) AS erros
+           FROM midias m LEFT JOIN ia_rostos_lidos l ON l.midia_id = m.id AND l.modelo = ?
+           WHERE m.miniatura_status = 'ok' AND m.na_lixeira_em IS NULL""", (ia.ROSTOS["nome"],)).fetchone()
+    rostos = con.execute("SELECT COUNT(*) FROM rostos").fetchone()[0]
+    pessoas = con.execute("SELECT COUNT(*) FROM pessoas").fetchone()[0]
+    return {"total": r["total"] or 0, "feitas": r["feitas"] or 0, "erros": r["erros"] or 0,
+            "rostos": rostos, "pessoas": pessoas}
+
+
+def imagem_da_midia(pasta_miniaturas: Path, hash_: str):
+    """A prévia (até 1920 px) ou, se não houver, a miniatura de 512 px."""
+    from PIL import Image
+    from galeria.miniaturas import caminho_miniatura
+    for tamanho in ("p", "m"):
+        c = caminho_miniatura(pasta_miniaturas, hash_, tamanho)
+        if c.exists():
+            img = Image.open(c)
+            img.load()
+            return img
+    raise FileNotFoundError("sem prévia nem miniatura")
+
+
+def ler_rostos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=None) -> dict:
+    """Acha e descreve os rostos das fotos que ainda não foram olhadas. Devolve {fotos, rostos, erros}."""
+    resumo = {"fotos": 0, "rostos": 0, "erros": 0}
+    if not pendentes(con, 1):
+        return resumo
+    base = ia.pasta_do_modelo(config, ia.ROSTOS)
+    placa = config.get("ia_placa", True) is not False
+    detector = Detector(base / "detection" / "model.onnx", placa)
+    reconhecedor = Reconhecedor(base / "recognition" / "model.onnx", placa)
+    log.info("IA: procurando rostos (%s).", ia.nome_provedor(detector.sessao))
+    c = contar(con)
+    if progresso is not None:
+        progresso.fase, progresso.feitos, progresso.total = "rostos", c["feitas"], c["total"]
+    while True:
+        lote = pendentes(con)
+        if not lote:
+            break
+        rostos, lidos = [], []
+        for r in lote:
+            if parar is not None and parar.is_set():
+                break
+            try:
+                img = imagem_da_midia(pasta_miniaturas, r["hash"])
+                w, h = img.size
+                achados = 0
+                for caixa, nota, pontos in detector.detectar(img):
+                    x1, y1, x2, y2 = (float(v) for v in caixa)
+                    if min(x2 - x1, y2 - y1) < MENOR_LADO:
+                        continue
+                    v = reconhecedor.vetor(alinhar(img, pontos))
+                    x1, y1 = max(0.0, x1), max(0.0, y1)
+                    x2, y2 = min(float(w), x2), min(float(h), y2)
+                    rostos.append((r["id"], x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h, nota,
+                                   v.astype(np.float16).tobytes(), ia.ROSTOS["nome"]))
+                    achados += 1
+                lidos.append((r["id"], ia.ROSTOS["nome"], achados, None))
+                resumo["fotos"] += 1
+                resumo["rostos"] += achados
+            except Exception as erro:  # noqa: BLE001 (prévia sumiu, imagem estragada...)
+                lidos.append((r["id"], ia.ROSTOS["nome"], 0, str(erro)[:300]))
+                resumo["erros"] += 1
+        if lidos:
+            con.execute("BEGIN IMMEDIATE")
+            ids = [x[0] for x in lidos]
+            con.execute(f"DELETE FROM rostos WHERE manual = 0 AND midia_id IN ({','.join('?' * len(ids))})", ids)
+            con.executemany("""INSERT INTO rostos (midia_id, x, y, w, h, nota, vetor, modelo)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", rostos)
+            con.executemany("""INSERT INTO ia_rostos_lidos (midia_id, modelo, quantos, erro) VALUES (?, ?, ?, ?)
+                               ON CONFLICT (midia_id) DO UPDATE SET modelo = excluded.modelo, quantos = excluded.quantos,
+                                   erro = excluded.erro, feito_em = datetime('now', 'localtime')""", lidos)
+            con.execute("COMMIT")
+        if progresso is not None:
+            progresso.feitos += len(lidos)
+            progresso.atual = f"{progresso.feitos} de {progresso.total}"
+        if parar is not None and parar.is_set():
+            from galeria.varredura import Interrompido
+            raise Interrompido()
+    return resumo
+
+
+# ============================================================================ juntar os rostos em pessoas
+
+def _vetores(linhas) -> np.ndarray:
+    if not linhas:
+        return np.zeros((0, 512), dtype=np.float32)
+    return np.frombuffer(b"".join(r["vetor"] for r in linhas), dtype=np.float16).reshape(len(linhas), -1).astype(np.float32)
+
+
+def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
+    """Põe cada rosto sem pessoa na pessoa mais parecida, ou cria pessoas novas com os que sobram.
+    Rostos que você corrigiu (manual = 1) nunca mudam de pessoa."""
+    resumo = {"atribuidos": 0, "pessoas_novas": 0}
+    conhecidos = con.execute("SELECT id, pessoa_id, vetor FROM rostos WHERE pessoa_id IS NOT NULL").fetchall()
+    livres = con.execute("SELECT id, vetor FROM rostos WHERE pessoa_id IS NULL AND manual = 0").fetchall()
+    if not livres:
+        return resumo
+    vc, vl = _vetores(conhecidos), _vetores(livres)
+    pessoa_de = np.array([r["pessoa_id"] for r in conhecidos], dtype=np.int64)
+    destino: dict[int, int] = {}          # índice do rosto livre -> pessoa
+
+    def para_conhecidos(indices: np.ndarray, matriz: np.ndarray, pessoas: np.ndarray):
+        for ini in range(0, len(indices), 1024):
+            bloco = indices[ini:ini + 1024]
+            notas = vl[bloco] @ matriz.T
+            melhor = notas.argmax(axis=1)
+            for k, i in enumerate(bloco):
+                if notas[k, melhor[k]] >= limiar:
+                    destino[int(i)] = int(pessoas[melhor[k]])
+
+    if len(vc):
+        para_conhecidos(np.arange(len(vl)), vc, pessoa_de)
+    resto = np.array([i for i in range(len(vl)) if i not in destino], dtype=np.int64)
+    novas: list[list[int]] = []
+    if len(resto) >= minimo:
+        # Vizinhos de cada rosto que sobrou (os parecidos o bastante), em blocos para não estourar a memória.
+        vizinhos: list[np.ndarray] = []
+        for ini in range(0, len(resto), 1024):
+            notas = vl[resto[ini:ini + 1024]] @ vl[resto].T
+            vizinhos += [np.nonzero(linha >= limiar)[0] for linha in notas]
+        nucleo = np.array([len(v) >= minimo for v in vizinhos])     # inclui ele mesmo
+        grupo = np.full(len(resto), -1, dtype=np.int64)
+        for semente in np.argsort([-len(v) for v in vizinhos]):
+            if not nucleo[semente] or grupo[semente] >= 0:
+                continue
+            g = len(novas)
+            novas.append([])
+            fila = [int(semente)]
+            grupo[semente] = g
+            while fila:
+                a = fila.pop()
+                novas[g].append(a)
+                if not nucleo[a]:
+                    continue
+                for b in vizinhos[a]:
+                    if grupo[b] < 0:
+                        grupo[b] = g
+                        fila.append(int(b))
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for membros in novas:
+            pid = con.execute("INSERT INTO pessoas DEFAULT VALUES").lastrowid
+            resumo["pessoas_novas"] += 1
+            for a in membros:
+                destino[int(resto[a])] = pid
+        # Quem sobrou ainda pode ser parecido com uma pessoa recém-criada.
+        if novas:
+            ja = np.array(sorted(destino), dtype=np.int64)
+            faltam = np.array([i for i in range(len(vl)) if i not in destino], dtype=np.int64)
+            if len(faltam) and len(ja):
+                para_conhecidos(faltam, vl[ja], np.array([destino[int(i)] for i in ja], dtype=np.int64))
+        # (a pessoa pode ter sido juntada com outra enquanto o cálculo rodava: aí o rosto espera a próxima vez)
+        con.executemany("""UPDATE rostos SET pessoa_id = ? WHERE id = ? AND pessoa_id IS NULL AND manual = 0
+                           AND EXISTS (SELECT 1 FROM pessoas WHERE id = ?)""",
+                        [(p, livres[i]["id"], p) for i, p in destino.items()])
+        resumo["atribuidos"] = len(destino)
+        limpar_pessoas_vazias(con)
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    return resumo
+
+
+def limpar_pessoas_vazias(con) -> int:
+    """Pessoa sem nenhum rosto (depois de juntar ou corrigir) some. Com nome também: o nome não tem foto."""
+    return con.execute("DELETE FROM pessoas WHERE NOT EXISTS (SELECT 1 FROM rostos r WHERE r.pessoa_id = pessoas.id)"
+                       ).rowcount
+
+
+# ============================================================================ recorte do rosto (para a tela)
+
+def recorte(pasta_miniaturas: Path, hash_: str, x: float, y: float, w: float, h: float, lado: int = 192):
+    """O rosto com uma folga em volta, quadrado, para os círculos da tela."""
+    img = imagem_da_midia(pasta_miniaturas, hash_).convert("RGB")
+    W, H = img.size
+    cx, cy = (x + w / 2) * W, (y + h / 2) * H
+    meio = max(w * W, h * H) * 0.8
+    meio = max(min(meio, cx, cy, W - cx, H - cy), max(w * W, h * H) / 2, 1)     # quadrado, sem sair da foto se der
+    caixa = (int(cx - meio), int(cy - meio), int(cx + meio), int(cy + meio))
+    return img.crop(caixa).resize((lado, lado))

@@ -1,0 +1,77 @@
+# Álbum
+
+App pessoal para organizar fotos e vídeos de todos os HDs, no estilo Google Fotos, usando o Immich como referência.
+"Álbum" é um nome provisório (antes "AppFotos"; a pasta do projeto e a dos dados continuam com o nome antigo).
+
+**Versão atual:** 0.9.0 — atualização pela internet (o app avisa sozinho e reabre na versão nova). Etapa 7 (IA): busca por texto, fotos parecidas, pessoas (rostos) e texto dentro das fotos. Próximo: fotos quase iguais. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
+
+## Como abrir
+
+1. Dê dois cliques em **`iniciar.bat`**.
+2. Na primeira vez, ele prepara o ambiente. O app usa **sempre o Python 3.13**; se ele não estiver instalado, o próprio arquivo oferece instalar (pode conviver com outras versões).
+3. Abre a janela do app (depois da primeira vez, use o atalho **Álbum** na Área de Trabalho). Para fechar, feche a janela do app.
+4. Em **Bibliotecas → + Adicionar pasta**, escolha a pasta com suas fotos. O app só lê: nada é alterado no HD.
+
+## Instalar a partir do GitHub
+
+1. Baixe o código: **Code → Download ZIP** (ou a versão mais nova em *Tags*) e extraia numa pasta (ex.: `D:\AppFotos`).
+2. Dê dois cliques em **`iniciar.bat`** (ele instala o que precisa e cria o atalho).
+
+## Atualizações
+
+Com o app aberto, ele procura sozinho uma versão nova neste repositório (30 s depois de abrir e a cada 6 horas)
+e mostra o aviso **"Saiu a versão X"** no canto de cima. **Atualizar agora** baixa a versão, confere cada arquivo
+contra o `MANIFESTO.txt`, faz uma cópia do banco, troca os arquivos e reabre o app já na versão nova.
+Se a versão nova não abrir, volta sozinho para a anterior e avisa. Fotos, banco, configurações e modelos de IA
+não são mexidos. Em **Ferramentas → Atualizações** dá para procurar na hora ou desligar a busca automática.
+
+Para publicar uma versão (desenvolvimento): subir o número em `galeria/__init__.py`, regenerar o `MANIFESTO.txt`
+(`python ferramentas/verificar_projeto.py --gerar`), criar a tag `vX.Y.Z`, enviar a tag e **por último** o
+`versao.json` no `main` (é ele que dispara o aviso).
+
+## Se algo der errado
+
+Dê dois cliques em **`refazer_ambiente.bat`**. Ele apaga e recria o ambiente do zero e roda os testes. Suas fotos e o que você organizou não são tocados.
+
+## Para mexer na tela (Svelte)
+
+A tela fica em `tela/` (Svelte) e já vai montada em `galeria/web/`, então o app **não precisa** de Node.js para abrir.
+Para mudar a tela: rode **`instalar_node.bat`** uma vez (baixa o Node.js portátil e instala o Svelte) e, depois de cada mudança, **`montar_tela.bat`**.
+
+## Se aparecer "o Windows negou o acesso"
+
+Acontece com backup trazido de outro PC. Dê dois cliques em **`liberar_pasta.bat`**, cole o caminho da pasta e confirme:
+ele só libera a **leitura** para o seu usuário (não altera nenhum arquivo). Depois, em Bibliotecas, "Procurar de novo".
+
+Para o app **não** olhar uma pasta (ex.: episódios de anime, texturas de um jogo), crie dentro dela um arquivo vazio
+chamado `.appfotos-ignorar`.
+
+## Como testar
+
+Dê dois cliques em **`testar.bat`**. Ele precisa terminar com **"TODOS OS TESTES PASSARAM"**.
+
+## Onde ficam as coisas
+
+| O quê | Onde |
+|---|---|
+| Código do app | esta pasta (`D:\AppFotos`) |
+| Banco, backups, logs e configurações | `%LOCALAPPDATA%\AppFotos` |
+| Miniaturas | `%LOCALAPPDATA%\AppFotos\miniaturas` (configurável) |
+| Biblioteca de teste | `biblioteca-teste\arquivos.zip` (extraído sozinho em `biblioteca-teste\arquivos` pelo `testar.bat`) + gabarito `esperado.json` |
+
+## Estrutura
+
+```
+galeria/            motor do app (Python)
+  migracoes/        mudanças do banco, numeradas (nunca editar as antigas)
+  web/              tela
+testes/             testes automáticos
+tela/               código da tela (Svelte); montada em galeria/web
+ferramentas/        utilitários (ex.: gerar a biblioteca de teste)
+biblioteca-teste/   arquivos difíceis + gabarito
+docs/               plano, regras, decisões
+```
+
+## Git (Regra 11)
+
+O código fica em **github.com/BigodeSafadao/album** (cada versão tem a sua tag `vX.Y.Z`).

@@ -1,0 +1,17 @@
+# Dependências do app (versões fixas: nada muda sem a gente saber).
+fastapi==0.165.0
+starlette==1.7.0
+anyio==4.15.1
+pydantic==2.13.5
+uvicorn==0.54.0
+pillow==12.3.0
+pillow-heif==1.8.1
+imageio-ffmpeg==0.8.1
+watchdog==7.1.1
+tzdata==2026.6
+send2trash==2.2.0
+# Etapa 7 (IA, opcional — Regra 13): roda os modelos na placa de vídeo (DirectML) ou no processador.
+onnxruntime-directml==1.24.4; sys_platform == "win32"
+onnxruntime==1.24.4; sys_platform != "win32"
+tokenizers==0.23.3
+numpy==2.5.3
