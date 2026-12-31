@@ -178,6 +178,43 @@ def test_pasta_sem_acesso_nao_marca_ausentes(pastas, unidade_teste, exiftool, mo
     assert resumo["ausentes"] == 0
 
 
+def test_juncao_do_windows_e_pulada_sem_aviso(pastas, unidade_teste, exiftool, monkeypatch, tmp_path):
+    """v0.9.2: "Usuário Padrão", "Minhas Músicas"... são junções que o Windows não deixa abrir: puladas sem
+    contar como "sem permissão" (antes o disco C: mostrava 34 pastas sem permissão à toa)."""
+    raiz = tmp_path / "hd"
+    (raiz / "Fotos").mkdir(parents=True)
+    shutil.copy(next(Path(unidade_teste.unidade.raiz).rglob("*.jpg")), raiz / "Fotos" / "a.jpg")
+    (raiz / "Usuário Padrão").mkdir()
+    unidade_teste.unidade.raiz = str(raiz)
+    con, unidade_id, bib_id = preparar(pastas, unidade_teste)
+
+    original = os.scandir
+
+    class Entrada:
+        def __init__(self, e):
+            self._e = e
+
+        def __getattr__(self, nome):
+            return getattr(self._e, nome)
+
+        def is_junction(self):
+            return self._e.name == "Usuário Padrão"
+
+    class Lista:
+        def __init__(self, caminho):
+            if Path(str(caminho)).name == "Usuário Padrão":
+                raise PermissionError("Acesso negado")
+            self._it = original(caminho)
+
+        def __iter__(self):
+            return (Entrada(e) for e in self._it)
+
+    monkeypatch.setattr(os, "scandir", Lista)
+    resumo = varrer_biblioteca(con, bib_id, str(raiz))
+    assert resumo["pastas_sem_acesso"] == 0
+    assert resumo["encontrados"] == 1
+
+
 # ---------------------------------------------------------------- regra 2
 
 def test_regra2_mover_e_renomear_nao_perde_nada(pastas, unidade_teste, exiftool):

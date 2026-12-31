@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.9.2 — disco C: sem aviso falso de "sem permissão"
+
+- No disco do Windows, as **junções** ("Usuário Padrão", "Documents and Settings", "Minhas Músicas" e
+  "Minhas Imagens" dos Documentos Públicos...) são só atalhos para outras pastas e o Windows não deixa abri-las.
+  O app tentava entrar nelas e avisava "34 pastas sem permissão" à toa. Agora são puladas sem aviso (e a mesma
+  pasta não é lida duas vezes).
+- Primeira atualização feita pelo próprio app no PC novo (teste do "Atualizar agora").
+
 ## 0.9.1 — instalador de um arquivo só
 
 - **Instalar-Album.exe**: baixa um arquivo, clica e instala (sem extrair pasta nenhuma). Link fixo, sempre da

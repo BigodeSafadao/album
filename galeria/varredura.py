@@ -67,6 +67,16 @@ VIDEO_LONGO_IGNORADO = "Vídeo longo ignorado pela opção da biblioteca"
 PASTA_DE_PROGRAMA = "Pasta de jogo ou programa"      # erro dos arquivos ignorados por estarem numa delas
 
 
+def _eh_juncao(entrada) -> bool:
+    """Junção do Windows (ex.: "Usuário Padrão", "Documents and Settings", "Minhas Músicas" dentro de Documentos
+    Públicos): é só um atalho para outra pasta, que o Windows nem deixa abrir. Seguir dava "sem permissão" à toa
+    no disco C: e poderia ler a mesma pasta duas vezes (v0.9.2)."""
+    try:
+        return bool(getattr(entrada, "is_junction", lambda: False)())
+    except OSError:
+        return False
+
+
 def _liberadas(con, unidade_id: int) -> list[str]:
     """Pastas que você disse "isso é foto" (o app não ignora nem elas nem as de dentro)."""
     try:
@@ -264,7 +274,7 @@ def varrer_biblioteca(
             for e in entradas:
                 try:
                     if e.is_dir(follow_symlinks=False):
-                        if pasta_ignorada(e.name):
+                        if pasta_ignorada(e.name) or _eh_juncao(e):
                             continue
                         rel_dir = caminhos.relativo(raiz_unidade, e.path)
                         if rel_dir is None or _dentro_de(rel_dir, excluidas_rel):
