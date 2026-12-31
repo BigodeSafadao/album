@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.9.5 — volume do vídeo com número
+
+- No player de vídeo, a barra de volume ficou mais comprida e ganhou um número discreto ao lado (0 a 100, ou
+  "mudo"), que acompanha o volume de verdade (barra, tecla M ou botão do alto-falante).
+
 ## 0.9.4 — "Atualizar agora" que não fazia nada
 
 - Com duas janelas do Álbum abertas (ou uma que ficou aberta durante a atualização), o aviso velho continuava

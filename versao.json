@@ -1,9 +1,8 @@
 {
-  "versao": "0.9.4",
-  "tag": "v0.9.4",
+  "versao": "0.9.5",
+  "tag": "v0.9.5",
   "data": "2026-12-31",
   "notas": [
-    "\"Atualizar agora\" sempre responde: janela com aviso velho recarrega sozinha, e outra janela aberta acompanha a atualização.",
-    "O botão ↻ do topo (procurar fotos novas) também traz de volta o aviso quando há versão nova do app."
+    "Player de vídeo: barra de volume mais comprida, com o número do volume ao lado (0 a 100)."
   ]
 }

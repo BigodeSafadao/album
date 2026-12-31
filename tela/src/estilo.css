@@ -426,7 +426,8 @@ input[type="date"].campo, input[type="time"].campo { color-scheme: dark; }
 .player .botoes button.seguinte { width: auto; border-radius: 20px; padding: 0 12px 0 8px; gap: 6px; font-size: 13px; }
 .player .botoes .espaco { flex: 1; }
 .player .botoes .tempo { font-size: 13px; margin-left: 10px; font-variant-numeric: tabular-nums; color: #e3e3e3; }
-.player .vol { width: 80px; accent-color: #a8c7fa; }
+.player .vol { width: 130px; accent-color: #a8c7fa; }
+.player .vol-num { min-width: 34px; font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; margin-left: 2px; }
 .player .menu-player { position: absolute; right: 14px; bottom: 64px; background: rgba(32,33,36,.96); border-radius: 10px;
   padding: 6px 0; min-width: 240px; display: none; box-shadow: 0 6px 22px rgba(0,0,0,.6); }
 .player .menu-player.ver { display: block; }

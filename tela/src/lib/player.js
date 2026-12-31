@@ -60,6 +60,7 @@ export async function criarPlayer(caixa, id, op = {}) {
         <button data-a="volta" title="Voltar 10 s (J)">${svg("recomecar", 22)}</button>
         <button data-a="mudo" title="Som (M)">${svg("volume")}</button>
         <input class="vol" type="range" min="0" max="1" step="0.05" title="Volume" />
+        <span class="vol-num" title="Volume"></span>
         <span class="tempo"></span>
         <span class="espaco"></span>
         <button data-a="seguinte" class="seguinte" title="Próximo episódio">${svg("seguinte")}<span></span></button>
@@ -77,6 +78,13 @@ export async function criarPlayer(caixa, id, op = {}) {
   v.volume = Prefs.ler("volume", 1);
   v.muted = Prefs.ler("mudo", false);
   $(".vol").value = v.volume;
+  // v0.9.5: número discreto ao lado da barra (0–100; "mudo" quando sem som), sempre igual ao volume de verdade.
+  const mostrarVolume = () => {
+    $(".vol-num").textContent = v.muted || v.volume === 0 ? "mudo" : String(Math.round(v.volume * 100));
+    $(".vol").value = v.volume;
+  };
+  v.addEventListener("volumechange", mostrarVolume);
+  mostrarVolume();
   if (!f.audios.length || f.audios.length < 2) $('[data-a="audio"]').style.display = "none";
   if (!f.legendas.some((l) => l.texto)) $('[data-a="legenda"]').style.display = "none";
   const btnSeguinte = $('[data-a="seguinte"]');
