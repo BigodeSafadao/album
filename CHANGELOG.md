@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.9.3 — ajustes do primeiro teste no PC novo
+
+- O cartão **"Atualizado para a versão X"** aparece logo que o app reabre (antes demorava ~1 minuto): a tela
+  confere a cada 3 s nos primeiros 2 minutos, e o ajudante da atualização confere só a porta do app (no Windows,
+  cada porta fechada custava ~2 s).
+- **PerfLogs, Config.Msi, inetpub e OneDriveTemp** (pastas de sistema do C:) são puladas: some o último aviso de
+  "pastas sem permissão" no disco do Windows.
+
 ## 0.9.2 — disco C: sem aviso falso de "sem permissão"
 
 - No disco do Windows, as **junções** ("Usuário Padrão", "Documents and Settings", "Minhas Músicas" e

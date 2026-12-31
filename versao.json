@@ -1,9 +1,9 @@
 {
-  "versao": "0.9.2",
-  "tag": "v0.9.2",
+  "versao": "0.9.3",
+  "tag": "v0.9.3",
   "data": "2026-12-31",
   "notas": [
-    "Disco C: sem o aviso falso de \"pastas sem permissão\" (atalhos internos do Windows agora são pulados).",
-    "Primeira atualização pelo próprio app no PC novo."
+    "O aviso \"Atualizado para a versão X\" aparece logo que o app reabre.",
+    "Disco C: sem nenhum aviso de \"pastas sem permissão\" (PerfLogs, Config.Msi e outras pastas de sistema são puladas)."
   ]
 }

@@ -18,9 +18,13 @@
   onMount(() => {
     ler();
     const t = setInterval(ler, 60000);
+    // Logo depois de abrir (ou de reabrir pela atualização), olha a cada 3 s por 2 min: o "Atualizado para…"
+    // aparece assim que o ajudante confirma, sem esperar o minuto inteiro (v0.9.3).
+    const rapido = setInterval(() => { if (!(info && info.resultado)) ler(); }, 3000);
+    const fimRapido = setTimeout(() => clearInterval(rapido), 120000);
     const ouvir = () => ler();
     window.addEventListener("atualizacao-mudou", ouvir);
-    return () => { clearInterval(t); window.removeEventListener("atualizacao-mudou", ouvir); };
+    return () => { clearInterval(t); clearInterval(rapido); clearTimeout(fimRapido); window.removeEventListener("atualizacao-mudou", ouvir); };
   });
 
   let fase = $derived(info ? info.estado : "parado");

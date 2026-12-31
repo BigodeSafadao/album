@@ -197,7 +197,9 @@ def abrir_app(plano: dict) -> subprocess.Popen:
 
 
 def versao_rodando(porta) -> str | None:
-    for p in ([int(porta)] if porta else []) + list(range(8765, 8786)):
+    # No Windows, bater numa porta fechada leva ~2 s: com a porta conhecida, só ela (v0.9.3 — antes a conferência
+    # passava pelas 21 portas e o "Atualizado para…" demorava ~30 s para aparecer).
+    for p in ([int(porta)] if porta else list(range(8765, 8786))):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{p}/api/saude", timeout=1.5) as r:
                 dados = json.loads(r.read().decode("utf-8"))

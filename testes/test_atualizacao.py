@@ -279,3 +279,25 @@ def test_ajudante_so_usa_a_biblioteca_padrao():
     r = subprocess.run([sys.executable, "-I", "-c", textwrap.dedent(f"""
         import runpy; runpy.run_path({str(reiniciar.__file__)!r}, run_name="teste")""")], capture_output=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_ajudante_confere_so_a_porta_conhecida(monkeypatch):
+    """v0.9.3: no Windows cada porta fechada custa ~2 s; com a porta conhecida, só ela é consultada."""
+    vistas = []
+
+    def falso(url, timeout=0):
+        vistas.append(url)
+        raise OSError("fechada")
+    monkeypatch.setattr(reiniciar.urllib.request, "urlopen", falso)
+    assert reiniciar.versao_rodando(8765) is None
+    assert len(vistas) == 1
+    vistas.clear()
+    reiniciar.versao_rodando(None)
+    assert len(vistas) == 21
+
+
+def test_pastas_de_sistema_do_c_sao_puladas():
+    from galeria.tipos import pasta_ignorada
+    for nome in ["PerfLogs", "Config.Msi", "inetpub", "OneDriveTemp"]:
+        assert pasta_ignorada(nome), nome
+    assert not pasta_ignorada("Fotos 2024")

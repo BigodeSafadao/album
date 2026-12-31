@@ -40,6 +40,8 @@ PASTAS_IGNORADAS = {
     "__pycache__", "steamapps", "steamlibrary",
     # restos do Windows na raiz do HD (chkdsk, recuperação, downloads de atualização)
     "recovery", "msdownld.tmp", "windowsapps", "$getcurrent", "$sysreset",
+    # pastas de sistema do disco C: que o Windows não deixa ler (v0.9.3: sem aviso de "sem permissão")
+    "perflogs", "config.msi", "inetpub", "onedrivetemp",
     # jogos: milhares de texturas .png/.jpg que não são fotos
     "xboxgames", "epic games", "riot games", "genshin impact game", "hoyoplay", "ea games",
     "ubisoft game launcher", "battle.net", "gog games", ".gamingroot",
