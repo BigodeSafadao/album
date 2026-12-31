@@ -2,6 +2,9 @@
 setlocal
 cd /d "%~dp0"
 title Album
+set "TENTOU_INSTALAR="
+
+:inicio
 
 rem O projeto usa SEMPRE o Python 3.13 (ver docs\DECISOES.md).
 call :achar_python
@@ -45,9 +48,19 @@ set "PY="
 py -V:3.13 -c "import sys; assert sys.version_info[:2] == (3, 13)" >nul 2>nul && set "PY=py -V:3.13" && exit /b 0
 py -3.13 -c "import sys; assert sys.version_info[:2] == (3, 13)" >nul 2>nul && set "PY=py -3.13" && exit /b 0
 python3.13 -c "import sys" >nul 2>nul && set "PY=python3.13" && exit /b 0
+rem Instalado agora ha pouco (o PATH desta janela ainda nao sabe dele):
+if exist "%LOCALAPPDATA%\Python\pythoncore-3.13-64\python.exe" (
+    set PY="%LOCALAPPDATA%\Python\pythoncore-3.13-64\python.exe"
+    exit /b 0
+)
+if exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" (
+    set PY="%LOCALAPPDATA%\Programs\Python\Python313\python.exe"
+    exit /b 0
+)
 exit /b 0
 
 :sem_python
+if defined TENTOU_INSTALAR goto :reabrir
 echo.
 echo  O app precisa do Python 3.13 (o 3.15 e novo demais para algumas bibliotecas).
 echo  Ele pode ficar instalado junto com o 3.15, sem problema.
@@ -63,8 +76,14 @@ where py >nul 2>nul && (
 ) || (
     winget install -e --id Python.Python.3.13 --scope user
 )
+set "TENTOU_INSTALAR=1"
 echo.
-echo  Pronto. FECHE esta janela e abra o iniciar.bat de novo.
+echo  Python instalado. Continuando...
+goto :inicio
+
+:reabrir
+echo.
+echo  Pronto. FECHE esta janela e abra o Album de novo (atalho na Area de Trabalho).
 pause
 exit /b 0
 

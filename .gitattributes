@@ -14,3 +14,5 @@ biblioteca-teste/arquivos/** -text -diff
 *.db -text
 *.ps1 -text
 .appfotos-ignorar -text
+instalar/** -text -diff export-ignore
+*.exe -text -diff

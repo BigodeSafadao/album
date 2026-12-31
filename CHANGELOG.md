@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 0.9.1 — instalador de um arquivo só
+
+- **Instalar-Album.exe**: baixa um arquivo, clica e instala (sem extrair pasta nenhuma). Link fixo, sempre da
+  versão mais nova: github.com/BigodeSafadao/album/raw/main/instalar/Instalar-Album.exe
+- Instala só para o seu usuário (não pede administrador) em `%LOCALAPPDATA%\Programs\Album` (dá para escolher
+  outra pasta), cria o atalho **Álbum** na Área de Trabalho e no Menu Iniciar e já abre o app no final.
+- **Desinstalar** pelo Menu Iniciar/Configurações do Windows → Aplicativos, ou pelo `desinstalar.exe` da pasta.
+  Pergunta se apaga também o banco e as miniaturas (padrão: não). As fotos nunca são apagadas.
+- Sem o Python 3.13 no PC, o app instala e **continua sozinho** (antes pedia para fechar e abrir de novo).
+
 ## 0.9.0 — no GitHub e atualização pela internet
 
 - O código agora fica no **GitHub** (github.com/BigodeSafadao/album), com uma tag para cada versão.

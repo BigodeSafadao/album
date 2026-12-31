@@ -3,7 +3,7 @@
 App pessoal para organizar fotos e vídeos de todos os HDs, no estilo Google Fotos, usando o Immich como referência.
 "Álbum" é um nome provisório (antes "AppFotos"; a pasta do projeto e a dos dados continuam com o nome antigo).
 
-**Versão atual:** 0.9.0 — atualização pela internet (o app avisa sozinho e reabre na versão nova). Etapa 7 (IA): busca por texto, fotos parecidas, pessoas (rostos) e texto dentro das fotos. Próximo: fotos quase iguais. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
+**Versão atual:** 0.9.1 — instalador de um arquivo só e atualização pela internet (o app avisa sozinho e reabre na versão nova). Etapa 7 (IA): busca por texto, fotos parecidas, pessoas (rostos) e texto dentro das fotos. Próximo: fotos quase iguais. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
 
 ## Como abrir
 
@@ -12,10 +12,17 @@ App pessoal para organizar fotos e vídeos de todos os HDs, no estilo Google Fot
 3. Abre a janela do app (depois da primeira vez, use o atalho **Álbum** na Área de Trabalho). Para fechar, feche a janela do app.
 4. Em **Bibliotecas → + Adicionar pasta**, escolha a pasta com suas fotos. O app só lê: nada é alterado no HD.
 
-## Instalar a partir do GitHub
+## Instalar
 
-1. Baixe o código: **Code → Download ZIP** (ou a versão mais nova em *Tags*) e extraia numa pasta (ex.: `D:\AppFotos`).
-2. Dê dois cliques em **`iniciar.bat`** (ele instala o que precisa e cria o atalho).
+1. Baixe o instalador: **[Instalar-Album.exe](https://github.com/BigodeSafadao/album/raw/main/instalar/Instalar-Album.exe)**
+   (link fixo, sempre a versão mais nova).
+2. Abra o arquivo. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações →
+   Executar assim mesmo** (o instalador não tem assinatura digital paga).
+3. Avançar → Instalar → **Abrir o Álbum agora**. Na primeira vez ele prepara o Python 3.13 e as bibliotecas
+   (precisa de internet, alguns minutos). Depois, use o atalho **Álbum** na Área de Trabalho.
+
+Para desinstalar: Configurações do Windows → Aplicativos → Álbum (ou `desinstalar.exe` na pasta do app).
+Suas fotos nunca são apagadas.
 
 ## Atualizações
 
@@ -26,8 +33,8 @@ Se a versão nova não abrir, volta sozinho para a anterior e avisa. Fotos, banc
 não são mexidos. Em **Ferramentas → Atualizações** dá para procurar na hora ou desligar a busca automática.
 
 Para publicar uma versão (desenvolvimento): subir o número em `galeria/__init__.py`, regenerar o `MANIFESTO.txt`
-(`python ferramentas/verificar_projeto.py --gerar`), criar a tag `vX.Y.Z`, enviar a tag e **por último** o
-`versao.json` no `main` (é ele que dispara o aviso).
+(`python ferramentas/verificar_projeto.py --gerar`), montar o instalador (`bash ferramentas/montar_instalador.sh`,
+precisa do NSIS), criar a tag `vX.Y.Z` e atualizar o `versao.json` no `main` (é ele que dispara o aviso).
 
 ## Se algo der errado
 

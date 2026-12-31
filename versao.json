@@ -1,10 +1,9 @@
 {
-  "versao": "0.9.0",
-  "tag": "v0.9.0",
+  "versao": "0.9.1",
+  "tag": "v0.9.1",
   "data": "2026-12-31",
   "notas": [
-    "O app agora está no GitHub e avisa sozinho quando sai uma versão nova.",
-    "\"Atualizar agora\" baixa, confere, troca os arquivos e reabre já na versão nova (e volta sozinho se der errado).",
-    "Ferramentas → Atualizações: procurar na hora e ligar/desligar a busca automática."
+    "Instalador de um arquivo só (Instalar-Album.exe): baixa, clica e instala, com atalho e desinstalador.",
+    "Sem o Python 3.13 no PC, o app instala e continua sozinho, sem precisar abrir de novo."
   ]
 }
