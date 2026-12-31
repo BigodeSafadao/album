@@ -34,7 +34,9 @@
       if (r.hds_novos) partes.push(`${r.hds_novos} HD(s) novo(s)`);
       partes.push(r.varrendo ? `procurando fotos novas em ${r.varrendo} pasta(s)/HD(s)` : "nenhuma pasta ou HD do álbum conectado");
       if (r.tentar_de_novo) partes.push(`tentando de novo ${numero(r.tentar_de_novo)} arquivo(s) que deram erro`);
-      avisar("Atualizando: " + partes.join(" · ") + ". O andamento aparece aqui em cima.");
+      avisar("Procurando fotos novas: " + partes.join(" · ") + ". O andamento aparece aqui em cima.");
+      // v0.9.4: se há versão nova do app, este botão também traz o aviso de atualizar de volta.
+      if (app.atualizacao && app.atualizacao.nova) window.dispatchEvent(new Event("mostrar-atualizacao"));
     } catch (e) {
       avisar(e.message);
     } finally {
@@ -65,7 +67,7 @@
     <button class="icone" title="Fotos menores (Ctrl −)" disabled={app.zoom.nivel === 0} onclick={() => app.grade.mudarZoom(-1)}><Icone nome="afastar" /></button>
     <button class="icone" title="Fotos maiores (Ctrl +)" disabled={app.zoom.nivel === app.zoom.max} onclick={() => app.grade.mudarZoom(1)}><Icone nome="aproximar" /></button>
   {/if}
-  <button class="icone" class:girando={atualizando} title="Atualizar: procurar fotos novas em todos os HDs e tentar de novo o que deu erro" onclick={atualizar}><Icone nome="atualizar" /></button>
+  <button class="icone" class:girando={atualizando} title="Procurar fotos novas em todos os HDs (para atualizar o app, use o aviso de versão nova ou Ferramentas → Atualizações)" onclick={atualizar}><Icone nome="atualizar" /></button>
   <button class="icone" title="Tema claro/escuro" onclick={tema}><Icone nome="tema" /></button>
   <button class="icone" title="Atalhos do teclado (?)" onclick={() => (app.ajuda = true)}><Icone nome="ajuda" /></button>
 </header>

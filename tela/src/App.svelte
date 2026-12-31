@@ -131,9 +131,11 @@
 
   // Se o motor fechar, a tela mostra um aviso (em vez de "Failed to fetch" e fotos sem carregar) e volta sozinha
   // quando o motor ligar de novo.
-  let motorFechado = $state(false), vigia = null;
+  let motorFechado = $state(false), vigia = null, porAtualizacao = $state(false);
   function quandoMotorCair() {
     if (motorFechado || window.__atualizando) return;   // atualizando: o aviso é outro
+    // v0.9.4: havia versão nova e o motor fechou → quase certo que outra janela mandou atualizar.
+    porAtualizacao = !!(app.atualizacao && (app.atualizacao.nova || app.atualizacao.estado === "reiniciando"));
     motorFechado = true;
     clearInterval(vigia);
     vigia = setInterval(async () => {
@@ -230,10 +232,16 @@
 {#if motorFechado}
   <div class="motor-fechado" role="alertdialog" aria-live="assertive">
     <div class="caixa-motor">
+      {#if porAtualizacao}
+      <h2>Atualizando o Álbum…</h2>
+      <p>O app está trocando para a versão nova e reabre sozinho em instantes — não precisa fazer nada.</p>
+      <div class="meta">Esperando o app voltar…</div>
+      {:else}
       <h2>O motor do app está fechado</h2>
       <p>A janela preta do Álbum foi fechada (ou o PC suspendeu). Sem ela não dá para abrir fotos nem salvar nada.</p>
       <p><b>Abra o Álbum de novo</b> (o atalho ou o <code>iniciar.bat</code>). Esta tela volta sozinha quando ele ligar.</p>
       <div class="meta">Procurando o motor…</div>
+      {/if}
     </div>
   </div>
 {/if}

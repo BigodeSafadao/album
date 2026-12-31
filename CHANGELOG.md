@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 0.9.4 — "Atualizar agora" que não fazia nada
+
+- Com duas janelas do Álbum abertas (ou uma que ficou aberta durante a atualização), o aviso velho continuava
+  com o botão **Atualizar agora**, que não fazia nada. Agora:
+  - a janela que ficou na versão antiga **recarrega sozinha** quando o app já foi atualizado;
+  - ao **voltar para a janela**, o aviso é conferido na hora;
+  - se a atualização já começou em outra janela, esta **acompanha** e mostra "Atualizando o Álbum…";
+  - o botão vira **"Preparando…"** no clique, e se o app já estiver na versão mais nova, ele diz isso.
+- O botão ↻ do topo procura **fotos novas** nos HDs (não atualiza o app). Agora a dica dele diz isso, e, se houver
+  versão nova do app, ele traz o aviso de atualizar de volta.
+
 ## 0.9.3 — ajustes do primeiro teste no PC novo
 
 - O cartão **"Atualizado para a versão X"** aparece logo que o app reabre (antes demorava ~1 minuto): a tela

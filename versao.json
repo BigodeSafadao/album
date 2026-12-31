@@ -1,9 +1,9 @@
 {
-  "versao": "0.9.3",
-  "tag": "v0.9.3",
+  "versao": "0.9.4",
+  "tag": "v0.9.4",
   "data": "2026-12-31",
   "notas": [
-    "O aviso \"Atualizado para a versão X\" aparece logo que o app reabre.",
-    "Disco C: sem nenhum aviso de \"pastas sem permissão\" (PerfLogs, Config.Msi e outras pastas de sistema são puladas)."
+    "\"Atualizar agora\" sempre responde: janela com aviso velho recarrega sozinha, e outra janela aberta acompanha a atualização.",
+    "O botão ↻ do topo (procurar fotos novas) também traz de volta o aviso quando há versão nova do app."
   ]
 }

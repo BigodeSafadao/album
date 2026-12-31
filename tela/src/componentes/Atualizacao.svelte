@@ -11,9 +11,18 @@
   let reabrindo = $state(null);         // { para, desde }
   let pedindo = $state(false);
 
+  let versaoDaTela = "";                 // versão do app quando esta tela abriu
+  let acompanhando = false;
+
   async function ler() {
     if (reabrindo) return;
-    try { info = await api("/api/atualizacao"); app.atualizacao = info; } catch (e) { /* motor fora: o App avisa */ }
+    try { info = await api("/api/atualizacao"); app.atualizacao = info; } catch (e) { return; /* motor fora: o App avisa */ }
+    if (!versaoDaTela) versaoDaTela = info.atual;
+    // v0.9.4: janela que ficou aberta com a versão antiga (ex.: atualizada por outra janela) recarrega sozinha,
+    // em vez de mostrar um "Atualizar agora" velho que não faz mais nada.
+    if (info.atual !== versaoDaTela) { location.reload(); return; }
+    // Atualização começada em outra janela (ou pelo botão em outro lugar): esta acompanha também.
+    if (["baixando", "conferindo", "reiniciando"].includes(info.estado)) acompanhar();
   }
   onMount(() => {
     ler();
@@ -23,8 +32,18 @@
     const rapido = setInterval(() => { if (!(info && info.resultado)) ler(); }, 3000);
     const fimRapido = setTimeout(() => clearInterval(rapido), 120000);
     const ouvir = () => ler();
+    // Voltou para a janela: confere na hora (o aviso nunca fica velho na tela).
+    const aoVoltar = () => { if (document.visibilityState === "visible") ler(); };
+    const mostrarDeNovo = () => { dispensada = ""; ler(); };
     window.addEventListener("atualizacao-mudou", ouvir);
-    return () => { clearInterval(t); clearInterval(rapido); clearTimeout(fimRapido); window.removeEventListener("atualizacao-mudou", ouvir); };
+    window.addEventListener("focus", ouvir);
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("mostrar-atualizacao", mostrarDeNovo);
+    return () => {
+      clearInterval(t); clearInterval(rapido); clearTimeout(fimRapido);
+      window.removeEventListener("atualizacao-mudou", ouvir); window.removeEventListener("focus", ouvir);
+      document.removeEventListener("visibilitychange", aoVoltar); window.removeEventListener("mostrar-atualizacao", mostrarDeNovo);
+    };
   });
 
   let fase = $derived(info ? info.estado : "parado");
@@ -32,16 +51,25 @@
   let mostrar = $derived(!!(info && info.nova && (dispensada !== info.nova.versao || ocupado || fase === "erro")));
 
   async function atualizar() {
-    pedindo = true;
+    if (pedindo) return;
+    pedindo = true;                           // o botão vira "Preparando…" na hora
     try {
       info = await post("/api/atualizacao/instalar");
       acompanhar();
-    } catch (e) { avisar(e.message, { ms: 8000 }); }
+    } catch (e) {
+      // Já começou (clique duplo, outra janela) ou já foi instalada: segue o que o motor diz, sem ficar parado.
+      await ler();
+      if (info && ["baixando", "conferindo", "reiniciando"].includes(info.estado)) acompanhar();
+      else if (info && !info.nova) avisar(`O Álbum já está na versão mais nova (${info.atual}).`, { ms: 6000 });
+      else avisar(e.message, { ms: 8000 });
+    }
     pedindo = false;
   }
 
   // Durante o download e a troca: lê o andamento; quando o motor fecha, espera o novo e recarrega a tela.
   async function acompanhar() {
+    if (acompanhando) return;
+    acompanhando = true;
     const para = info && info.nova ? info.nova.versao : "";
     const atual = info ? info.atual : "";
     while (true) {
@@ -50,7 +78,7 @@
         const r = await fetch("/api/atualizacao", { cache: "no-store" });
         if (!r.ok) break;
         info = await r.json();
-        if (info.estado === "erro" || info.estado === "parado") return;
+        if (info.estado === "erro" || info.estado === "parado") { acompanhando = false; return; }
         if (info.estado === "reiniciando") break;
       } catch (e) { break; }
     }
@@ -113,7 +141,7 @@
       {:else}
         <button class="link-sutil" onclick={() => (dispensada = n.versao)}>Depois</button>
         <span class="espaco" style="flex:1"></span>
-        <button class="btn" disabled={pedindo} onclick={atualizar}>Atualizar agora</button>
+        <button class="btn" disabled={pedindo} onclick={atualizar}>{pedindo ? "Preparando…" : "Atualizar agora"}</button>
       {/if}
     </div>
   </div>
