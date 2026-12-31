@@ -102,3 +102,23 @@ def test_revisar_pessoa(com_ia):  # noqa: F811
         assert con.execute("SELECT pessoa_id FROM rostos WHERE id = ?", (r[2],)).fetchone()[0] is None
         c.post(f"/api/pessoas/{ana}/responder", json={"ids": [r[2]], "sim": None})     # voltar uma
         assert r[2] in fila()
+
+
+def test_fila_fotos_antes_e_videos_do_leve_ao_pesado(com_ia, monkeypatch):  # noqa: F811
+    from galeria import varredura
+    con = com_ia["con"]
+    uid, bid = con.execute("SELECT unidade_id, biblioteca_id FROM arquivos LIMIT 1").fetchone()
+    for nome, tam in [("grande.mp4", 900), ("b.jpg", 500), ("leve.mkv", 10), ("a.jpg", 20), ("medio.mov", 300)]:
+        con.execute("INSERT INTO arquivos (unidade_id, biblioteca_id, caminho_relativo, tamanho, modificado_em, status) "
+                    "VALUES (?, ?, ?, ?, 0, 'pendente')", (uid, bid, nome, tam))
+    vistos = []
+
+    def falso(caminho):
+        vistos.append(caminho.replace("\\", "/").rsplit("/", 1)[-1])
+        raise FileNotFoundError(caminho)
+    monkeypatch.setattr(varredura, "_ler_com_paciencia", falso)
+    raizes = {uid: com_ia["u"].raiz}
+    varredura.processar_pendentes(con, None, raizes, quais="fotos")
+    assert vistos == ["a.jpg", "b.jpg"]
+    varredura.processar_pendentes(con, None, raizes, quais="videos")
+    assert vistos[2:] == ["leve.mkv", "medio.mov", "grande.mp4"]

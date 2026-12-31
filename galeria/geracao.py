@@ -46,14 +46,16 @@ def _ids_com_arquivo_conectado(raizes: dict[int, str]) -> str:
 
 def gerar_miniaturas_pendentes(con: sqlite3.Connection, pasta: Path, raizes: dict[int, str],
                                exiftool: str | None, ffmpeg: str | None, progresso: Progresso | None = None,
-                               parar: threading.Event | None = None, trabalhadores: int = 2) -> dict:
+                               parar: threading.Event | None = None, trabalhadores: int = 2, quais: str = "tudo") -> dict:
+    """quais: "tudo", "fotos" ou "videos". Sempre fotos antes de vídeos, do mais leve para o mais pesado."""
     progresso = progresso or Progresso()
     parar = parar or threading.Event()
     filtro = _ids_com_arquivo_conectado(raizes)
-    total = con.execute(f"SELECT COUNT(*) FROM midias m WHERE miniatura_status = 'pendente' AND {filtro}").fetchone()[0]
+    so = {"fotos": "AND tipo != 'video'", "videos": "AND tipo = 'video'"}.get(quais, "")
+    total = con.execute(f"SELECT COUNT(*) FROM midias m WHERE miniatura_status = 'pendente' AND {filtro} {so}").fetchone()[0]
     progresso.fase, progresso.total, progresso.feitos, progresso.erros = "miniaturas", total, 0, 0
     feitas = erros = 0
-    ultimo = 0
+    ultimo = (-1, -1, -1)
 
     # Conexão só de leitura para as threads (sqlite: uma conexão por thread).
     from galeria.banco import conectar
@@ -77,13 +79,15 @@ def gerar_miniaturas_pendentes(con: sqlite3.Connection, pasta: Path, raizes: dic
         with ThreadPoolExecutor(max_workers=max(1, trabalhadores)) as pool:
             while not parar.is_set():
                 lote = con.execute(
-                    f"""SELECT id, hash, tipo, formato, orientacao, duracao_ms FROM midias m
-                        WHERE miniatura_status = 'pendente' AND id > ? AND {filtro} ORDER BY id LIMIT ?""",
-                    (ultimo, LOTE),
+                    f"""SELECT id, hash, tipo, formato, orientacao, duracao_ms, tamanho FROM midias m
+                        WHERE miniatura_status = 'pendente' AND (tipo = 'video', COALESCE(tamanho, 0), id) > (?, ?, ?)
+                          AND {filtro} {so} ORDER BY tipo = 'video', COALESCE(tamanho, 0), id LIMIT ?""",
+                    (*ultimo, LOTE),
                 ).fetchall()
                 if not lote:
                     break
-                ultimo = lote[-1]["id"]
+                u = lote[-1]
+                ultimo = (int(u["tipo"] == "video"), u["tamanho"] or 0, u["id"])
                 resultados = list(pool.map(uma_com_trava, lote))
                 con.execute("BEGIN IMMEDIATE")
                 try:
@@ -123,15 +127,16 @@ def preparar_videos_pendentes(con: sqlite3.Connection, pasta: Path, raizes: dict
     total = con.execute(f"SELECT COUNT(*) FROM midias m WHERE video_status = 'pendente' AND {filtro}").fetchone()[0]
     progresso.fase, progresso.total, progresso.feitos, progresso.erros = "videos", total, 0, 0
     resumo = {"compativeis": 0, "convertidos": 0, "longos": 0, "erros": 0}
-    ultimo = 0
+    ultimo = (-1, -1)
     while not parar.is_set():
         m = con.execute(
-            f"SELECT id, hash FROM midias m WHERE video_status = 'pendente' AND id > ? AND {filtro} ORDER BY id LIMIT 1",
-            (ultimo,),
+            f"""SELECT id, hash, COALESCE(tamanho, 0) AS peso FROM midias m WHERE video_status = 'pendente'
+                AND (COALESCE(tamanho, 0), id) > (?, ?) AND {filtro} ORDER BY COALESCE(tamanho, 0), id LIMIT 1""",
+            ultimo,
         ).fetchone()
         if m is None:
             break
-        ultimo = m["id"]
+        ultimo = (m["peso"], m["id"])
         caminho = caminho_disponivel(con, m["id"], raizes)
         if caminho is None:
             continue

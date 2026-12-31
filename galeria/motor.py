@@ -105,6 +105,8 @@ class Motor:
         with self.trava:
             for b in self.con.execute("SELECT id FROM bibliotecas WHERE ativa = 1").fetchall():
                 self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
+        with self.trava:             # fila guardada por uma versão anterior à 0.10.1: entra na ordem nova
+            self.con.execute("DELETE FROM tarefas WHERE status = 'pendente' AND tipo IN ('gerar_miniaturas', 'preparar_videos')")
         self.enfileirar("processar_pendentes", {})
         self._enfileirar_etapa2()
         self.enfileirar("lixeira_automatica", {}, prioridade=-3)
@@ -143,10 +145,12 @@ class Motor:
         self.enfileirar("agrupar", {}, prioridade=0)
         self.enfileirar("series", {}, prioridade=0)
         self.enfileirar("momentos", {}, prioridade=0)
-        self.enfileirar("gerar_miniaturas", {}, prioridade=-1)
+        # v0.10.1: primeiro tudo das fotos (miniaturas, IA, rostos, texto); os vídeos ficam por último.
+        self.enfileirar("gerar_miniaturas", {"quais": "fotos"}, prioridade=-1)
         if carregar_config(self.pastas).get("ia_ligada"):
             self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
-        self.enfileirar("preparar_videos", {}, prioridade=-2)
+        self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-4)
+        self.enfileirar("preparar_videos", {}, prioridade=-6)
 
     @property
     def codificadores(self) -> set[str]:
@@ -293,14 +297,18 @@ class Motor:
         elif tipo == "processar_pendentes":
             if not self.exiftool:
                 raise UnidadeIndisponivel("ExifTool não encontrado")
+            videos = dados.get("quais") == "videos"
             resumo = processar_pendentes(
                 con, self.exiftool, self._raizes_conectadas(con), fuso,
-                progresso=self.progresso, parar=self._parada(),
+                progresso=self.progresso, parar=self._parada(), quais="videos" if videos else "fotos",
+                limite=20 if videos else None,       # de pouco em pouco: foto nova passa na frente
             )
             if self._parada().is_set():
                 raise Interrompido()
-            log.info("Processamento: %s", resumo)
-            self._enfileirar_etapa2()
+            log.info("Processamento (%s): %s", "vídeos" if videos else "fotos", resumo)
+            if not videos or resumo["processados"] or resumo["erros"]:
+                self._enfileirar_etapa2()
+                self.enfileirar("processar_pendentes", {"quais": "videos"}, prioridade=-5)
         elif tipo == "reler_metadados":
             if not self.exiftool:
                 return
@@ -362,7 +370,7 @@ class Motor:
             resumo = geracao.gerar_miniaturas_pendentes(
                 con, self.pastas.miniaturas, self._raizes_conectadas(con), self.exiftool_caminho, self.ffmpeg,
                 progresso=self.progresso, parar=self._parada(pesada=True),
-                trabalhadores=int(config.get("trabalhadores_miniaturas") or padrao),
+                trabalhadores=int(config.get("trabalhadores_miniaturas") or padrao), quais=dados.get("quais", "tudo"),
             )
             if resumo["feitas"] or resumo["erros"]:
                 log.info("Miniaturas: %s", resumo)

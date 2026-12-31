@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.10.1 — fotos primeiro, vídeos por último
+
+- A fila agora termina **todas as fotos** (leitura, miniaturas, IA, rostos e texto) e só então passa para os vídeos,
+  **do mais leve para o mais pesado**. Antes, um vídeo de vários GB segurava a IA por horas.
+- Foto nova passa na frente dos vídeos que faltam.
+
 ## 0.10.0 — ensinar item ("é" / "não é")
 
 - **Ensinar item**: selecione de 5 a 10 fotos da sua moto, dê um nome, e o app procura as outras. Em **Revisar**, ele

@@ -36,7 +36,7 @@ from galeria.datas import data_do_arquivo, resolver_data
 from galeria.metadados import ExifTool, Metadados
 from galeria.origem import classificar_origem
 from galeria import programas
-from galeria.tipos import EXT_RAW, MARCAS_IGNORAR, eh_candidato, extensao, pasta_ignorada
+from galeria.tipos import EXT_RAW, EXT_VIDEOS, MARCAS_IGNORAR, eh_candidato, extensao, pasta_ignorada
 
 log = logging.getLogger(__name__)
 
@@ -703,18 +703,22 @@ def processar_pendentes(
     progresso: Progresso | None = None,
     parar: threading.Event | None = None,
     limite: int | None = None,
+    quais: str = "tudo",
 ) -> dict:
-    """Fase 2. raizes_conectadas: {unidade_id: raiz} das unidades ligadas agora."""
+    """Fase 2 (v0.10.1): fotos antes dos vídeos, e sempre do arquivo mais leve para o mais pesado.
+    quais: "tudo", "fotos" ou "videos". raizes_conectadas: {unidade_id: raiz} das unidades ligadas agora."""
     progresso = progresso or Progresso()
     parar = parar or threading.Event()
     if not raizes_conectadas:
         return {"processados": 0, "erros": 0}
 
     marcas = ",".join("?" * len(raizes_conectadas))
-    total = con.execute(
-        f"SELECT COUNT(*) FROM arquivos WHERE status = 'pendente' AND unidade_id IN ({marcas})",
-        list(raizes_conectadas),
-    ).fetchone()[0]
+    ordem = sorted((extensao(r[1]) in EXT_VIDEOS, r[2] or 0, r[0]) for r in con.execute(
+        f"SELECT id, caminho_relativo, tamanho FROM arquivos WHERE status = 'pendente' AND unidade_id IN ({marcas})",
+        list(raizes_conectadas)))
+    if quais != "tudo":
+        ordem = [o for o in ordem if o[0] == (quais == "videos")]
+    total, feitos_ate = len(ordem), 0
     limites_video = {r["id"]: r["ignorar_videos_min"] for r in con.execute(
         "SELECT id, ignorar_videos_min FROM bibliotecas WHERE ignorar_videos_min > 0")}
     seriais = {r[0]: r[1] for r in con.execute("SELECT id, serial FROM unidades")}
@@ -723,20 +727,22 @@ def processar_pendentes(
     progresso.feitos = 0
     progresso.erros = 0
     processados = erros = lembrados = 0
-    ultimo_id = 0
 
     while not parar.is_set():
         if limite is not None and processados >= limite:
             break
-        lote = con.execute(
-            f"""SELECT id, unidade_id, biblioteca_id, caminho_relativo, tamanho FROM arquivos
-                WHERE status = 'pendente' AND unidade_id IN ({marcas}) AND id > ?
-                ORDER BY id LIMIT ?""",
-            [*raizes_conectadas, ultimo_id, LOTE_PROCESSAMENTO],
-        ).fetchall()
-        if not lote:
+        if feitos_ate >= total:
             break
-        ultimo_id = lote[-1]["id"]
+        # Vídeos em lotes pequenos: parar no meio não perde horas de leitura.
+        tamanho_lote = 4 if ordem[feitos_ate][0] else LOTE_PROCESSAMENTO
+        ids = [o[2] for o in ordem[feitos_ate:feitos_ate + tamanho_lote]]
+        feitos_ate += len(ids)
+        achados = {r["id"]: r for r in con.execute(
+            f"""SELECT id, unidade_id, biblioteca_id, caminho_relativo, tamanho FROM arquivos
+                WHERE status = 'pendente' AND id IN ({",".join("?" * len(ids))})""", ids)}
+        lote = [achados[i] for i in ids if i in achados]
+        if not lote:
+            continue
 
         preparados = []
         for a in lote:

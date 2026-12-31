@@ -1,10 +1,8 @@
 {
-  "versao": "0.10.0",
-  "tag": "v0.10.0",
+  "versao": "0.10.1",
+  "tag": "v0.10.1",
   "data": "2026-12-31",
   "notas": [
-    "Ensinar item: mostre fotos da \"Minha moto\" e o app procura as outras. Você responde \"é\" ou \"não é\" e ele vai acertando mais.",
-    "Pessoas: revise os rostos em que a IA ficou na dúvida.",
-    "Explorar mostra os seus itens, e a busca pelo nome abre o item."
+    "A IA lê primeiro todas as fotos; os vídeos ficam por último, do mais leve para o mais pesado."
   ]
 }
