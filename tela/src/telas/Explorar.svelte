@@ -9,12 +9,13 @@
   import { criarLista } from "../lib/lista.js";
   import { duracao, numero } from "../lib/util.js";
 
-  let status = $state(null), pessoas = $state([]);
+  let status = $state(null), pessoas = $state([]), itens = $state([]);
   const carregarPessoas = () => comPrevia("/api/pessoas", (r) => (pessoas = r.pessoas.slice(0, 40)), api).catch(() => {});
   $effect(() => {
     app.versaoDados;
     api("/api/ia").then((r) => (status = r)).catch(() => {});
     carregarPessoas();
+    api("/api/itens").then((r) => (itens = r.itens)).catch(() => {});
   });
 
   // Descobrir: fotos e vídeos ao acaso (a mesma mistura enquanto o app estiver aberto; "Misturar" troca).
@@ -70,8 +71,22 @@
       <div style="display:flex;align-items:center;margin-top:12px"><h2 style="margin:0">Pessoas</h2><span style="flex:1"></span>
         <a class="btn sec" href="#/pessoas">Ver todas</a></div>
       <FileiraPessoas {pessoas} aoMudar={carregarPessoas} />
-      <h2>Procurar</h2>
     {/if}
+    <h2>Seus itens</h2>
+    {#if itens.length}
+      <div class="grade-itens">
+        {#each itens as i (i.id)}
+          <a class="cartao-item" href="#/item/{i.id}">
+            <span class="capa-item">{#if i.capa}<img src={miniatura(i.capa)} alt="" loading="lazy" />{:else}<Icone nome="ia" tamanho={32} />{/if}</span>
+            <b>{i.nome}</b><small>{numero(i.fotos)} {i.fotos === 1 ? "foto" : "fotos"}{i.duvidas ? ` · ${numero(i.duvidas)} para revisar` : ""}</small>
+          </a>
+        {/each}
+      </div>
+    {:else}
+      <p class="meta">Ensine o app a achar as suas coisas: selecione de 5 a 10 fotos da sua moto, por exemplo, e clique em
+        <Icone nome="ia" tamanho={16} /> <b>Ensinar item</b>. Ele procura as outras, e você responde “é” ou “não é”.</p>
+    {/if}
+    <h2>Procurar</h2>
     {#if status.fotos.feitas + status.fotos.erros < status.fotos.total}
       <p class="meta">A IA está lendo as suas fotos: {numero(status.fotos.feitas)} de {numero(status.fotos.total)}. A busca já funciona com as que ela leu.</p>
     {/if}

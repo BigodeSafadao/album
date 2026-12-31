@@ -31,6 +31,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 
 from galeria import NOME_APP, __version__, atualizacao, caminhos
+from galeria import itens as itens_mod
 from galeria.banco import abrir_banco, conectar, fazer_backup, versao_atual
 from galeria.config import Pastas, carregar_config, obter_pastas, salvar_config
 from galeria.geracao import caminho_disponivel
@@ -48,7 +49,7 @@ from galeria.unidades import UnidadeDetectada, cadastrar_unidade, detectar_unida
 log = logging.getLogger(__name__)
 
 PASTA_WEB = Path(__file__).parent / "web"
-VERSAO_API = 14
+VERSAO_API = 15
 COOKIE_TRANCADA = "album_trancada"
 # Este pedido veio de quem abriu a pasta trancada com a senha? (vale só durante o pedido)
 DESBLOQUEADO: contextvars.ContextVar[bool] = contextvars.ContextVar("desbloqueado", default=False)
@@ -156,6 +157,16 @@ class PedidoPessoa(BaseModel):
     oculta: bool | None = None
     capa_rosto_id: int | None = None
     juntar_se_existir: bool = False    # já existe alguém com esse nome: junta as duas
+
+
+class PedidoItem(BaseModel):
+    nome: str
+    ids: list[int] = []                # exemplos ("é")
+
+
+class PedidoResposta(BaseModel):
+    ids: list[int]
+    sim: bool | None                   # True = é, False = não é, None = desfazer a resposta
 
 
 class PedidoJuntar(BaseModel):
@@ -958,7 +969,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def fonte_ou_erro(fonte: str) -> tuple[str, tuple]:
         if fonte == "trancada" and not DESBLOQUEADO.get():
             raise HTTPException(403, "Pasta trancada: digite a senha.")
-        if fonte.startswith(("busca:", "parecidas:")):
+        if fonte.startswith(("busca:", "parecidas:", "item:")):
             ids = resultados_ia(fonte)
             return (f"{organizacao.BASE} AND {organizacao.SEM_LIXEIRA} AND m.id IN (SELECT value FROM json_each(?))",
                     (json.dumps(ids),))
@@ -976,7 +987,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         if ordem == "saida" and fonte == "lixeira":
             col = "replace(m.na_lixeira_em, ' ', 'T')"
             return col, "ASC", f"{col} ASC, m.id ASC", ()
-        if ordem == "relevancia" and fonte.startswith(("busca:", "parecidas:")):
+        if ordem == "relevancia" and fonte.startswith(("busca:", "parecidas:", "item:")):
             posicoes = "," + ",".join(map(str, resultados_ia(fonte))) + ","
             return "NULL", "ASC", "instr(?, ',' || m.id || ',')", (posicoes,)
         raise HTTPException(400, "Ordem inválida.")
@@ -2730,6 +2741,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
 
     def resultados_ia(fonte: str) -> list[int]:
         """Ids da busca (mais parecida primeiro). Guarda as últimas buscas para a tela rolar sem recalcular."""
+        if fonte.startswith("item:"):              # item ensinado: funciona mesmo com a IA desligada depois
+            return ids_do_item(item_ou_erro(fonte[5:])["id"])
         e = estado()
         config = carregar_config(e.pastas)
         if not config.get("ia_ligada"):
@@ -2795,13 +2808,17 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             nome = _sem_acento(p["nome"])
             p["exata"] = alvo == nome or alvo == nome.split(" ")[0]
         exatas = [p for p in pessoas if p["exata"]]
+        achados = [i for i in listar_itens() if alvo and alvo in _sem_acento(i["nome"])][:8]
+        item = next((i for i in achados if _sem_acento(i["nome"]) == alvo), None)
         if len(exatas) == 1:
-            return {"q": q, "total": exatas[0]["fotos"], "fotos": None, "pessoas": pessoas, "pessoa": exatas[0]}
+            return {"q": q, "total": exatas[0]["fotos"], "fotos": None, "pessoas": pessoas, "pessoa": exatas[0], "itens": achados}
+        if item:                                    # "minha moto" -> as fotos do item que você ensinou
+            return {"q": q, "total": item["fotos"], "fotos": None, "pessoas": pessoas, "itens": achados, "item": item}
         try:
             ids = resultados_ia("busca:" + q)
         except HTTPException as erro:
-            if pessoas and erro.status_code == 409:      # sem IA, o nome da pessoa ainda acha as fotos dela
-                return {"q": q, "total": 0, "fotos": None, "pessoas": pessoas, "sem_ia": erro.detail}
+            if (pessoas or achados) and erro.status_code == 409:      # sem IA, o nome da pessoa ainda acha as fotos dela
+                return {"q": q, "total": 0, "fotos": None, "pessoas": pessoas, "itens": achados, "sem_ia": erro.detail}
             raise
         e = estado()
         with e.trava:
@@ -2812,7 +2829,128 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids_texto),))) if ids_texto else 0
         return {"q": q, "no_texto": no_texto, "total": len(consultar(
             f"SELECT 1 FROM midias m WHERE {organizacao.BASE} AND {organizacao.SEM_LIXEIRA} "
-            "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))), "fotos": c, "pessoas": pessoas}
+            "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))), "fotos": c, "pessoas": pessoas, "itens": achados}
+
+    # ------------------------------------------------------------------ itens ensinados (v0.10.0)
+
+    def item_ou_erro(item_id) -> dict:
+        texto = str(item_id)
+        if not (texto.isascii() and texto.isdigit()) or not 0 < int(texto) < 2 ** 63:
+            raise HTTPException(404, "Item não encontrado.")
+        linhas = consultar("SELECT id, nome FROM itens WHERE id = ?", (int(texto),))
+        if not linhas:
+            raise HTTPException(404, "Item não encontrado.")
+        return linhas[0]
+
+    def resultado_do_item(item_id: int) -> dict:
+        e = estado()
+        with e.trava:
+            return itens_mod.resultado(e.con, item_id)
+
+    def ids_do_item(item_id: int) -> list[int]:
+        r = resultado_do_item(item_id)
+        return r["confirmadas"] + r["auto"]
+
+    def so_visiveis(ids: list[int]) -> list[int]:
+        """Tira lixeira, pasta trancada e arquivos que saíram do app, mantendo a ordem."""
+        if not ids:
+            return []
+        ok = {r["id"] for r in consultar(f"SELECT m.id FROM midias m WHERE {VISIVEL} AND m.id IN (SELECT value FROM json_each(?))",
+                                         (json.dumps(ids),))}
+        return [i for i in ids if i in ok]
+
+    def info_do_item(item: dict) -> dict:
+        r = resultado_do_item(item["id"])
+        confirmadas, auto = so_visiveis(r["confirmadas"]), so_visiveis(r["auto"])
+        todas = confirmadas + auto
+        return {"id": item["id"], "nome": item["nome"], "fotos": len(todas), "confirmadas": len(confirmadas),
+                "automaticas": len(auto), "duvidas": len(so_visiveis(r["duvidas"])), "exemplos": len(r["confirmadas"]),
+                "exemplos_lidos": r["lidos"], "minimo": itens_mod.MINIMO_EXEMPLOS, "capa": todas[0] if todas else None}
+
+    def listar_itens() -> list[dict]:
+        return [info_do_item(i) for i in consultar("SELECT id, nome FROM itens ORDER BY nome COLLATE NOCASE")]
+
+    def nome_do_item(nome: str) -> str:
+        limpo = re.sub(r"\s+", " ", nome or "").strip()[:60]
+        if not limpo:
+            raise HTTPException(400, "Dê um nome ao item (ex.: Minha moto).")
+        return limpo
+
+    def item_com_nome(nome: str, menos: int = 0) -> dict | None:
+        return next((i for i in consultar("SELECT id, nome FROM itens WHERE id != ?", (menos,))
+                     if _sem_acento(i["nome"]) == _sem_acento(nome)), None)
+
+    def conferir_ids(ids: list[int]) -> list[int]:
+        if any(not 0 < i < 2 ** 63 for i in ids):
+            raise HTTPException(400, "Foto inválida.")
+        return ids
+
+    @app.get("/api/itens")
+    def itens():
+        return {"itens": listar_itens()}
+
+    @app.post("/api/itens")
+    def ensinar_item(pedido: PedidoItem):
+        """Cria o item (ou usa o que já tem esse nome) e guarda as fotos como exemplos."""
+        nome, ids = nome_do_item(pedido.nome), conferir_ids(pedido.ids)
+        igual = item_com_nome(nome)
+
+        def fazer(con):
+            iid = igual["id"] if igual else con.execute("INSERT INTO itens (nome) VALUES (?)", (nome,)).lastrowid
+            itens_mod.responder(con, iid, ids, True)
+            return iid
+        return info_do_item(item_ou_erro(escrever(fazer)))
+
+    @app.get("/api/itens/{item_id}")
+    def item(item_id: int):
+        return info_do_item(item_ou_erro(item_id))
+
+    @app.patch("/api/itens/{item_id}")
+    def renomear_item(item_id: int, pedido: PedidoItem):
+        item_ou_erro(item_id)
+        nome = nome_do_item(pedido.nome)
+        if item_com_nome(nome, item_id):
+            raise HTTPException(409, f"Já existe um item chamado {nome}.")
+        escrever(lambda con: con.execute("UPDATE itens SET nome = ? WHERE id = ?", (nome, item_id)))
+        return info_do_item(item_ou_erro(item_id))
+
+    @app.delete("/api/itens/{item_id}")
+    def apagar_item(item_id: int):
+        item_ou_erro(item_id)
+        escrever(lambda con: con.execute("DELETE FROM itens WHERE id = ?", (item_id,)))
+        return {"ok": True}
+
+    @app.post("/api/itens/{item_id}/responder")
+    def responder_item(item_id: int, pedido: PedidoResposta):
+        item_ou_erro(item_id)
+        ids = conferir_ids(pedido.ids)
+        return {"mudou": escrever(lambda con: itens_mod.responder(con, item_id, ids, pedido.sim))}
+
+    @app.get("/api/itens/{item_id}/duvidas")
+    def duvidas_do_item(item_id: int, n: int = 12):
+        item_ou_erro(item_id)
+        ids = so_visiveis(resultado_do_item(item_id)["duvidas"])
+        return {"total": len(ids), "fila": [{"id": i, "midia_id": i} for i in ids[:max(1, min(n, 100))]]}
+
+    @app.get("/api/pessoas/{pessoa_id}/duvidas")
+    def duvidas_da_pessoa(pessoa_id: int, n: int = 12):
+        pessoa_ou_erro(pessoa_id)
+        e = estado()
+        with e.trava:
+            fila = rostos_mod.duvidas(e.con, pessoa_id)
+        ok = set(so_visiveis([f["midia_id"] for f in fila]))
+        fila = [{"id": f["rosto_id"], "midia_id": f["midia_id"]} for f in fila if f["midia_id"] in ok]
+        return {"total": len(fila), "fila": fila[:max(1, min(n, 100))]}
+
+    @app.post("/api/pessoas/{pessoa_id}/responder")
+    def responder_pessoa(pessoa_id: int, pedido: PedidoResposta):
+        """"É" / "não é" para rostos (ids = rostos)."""
+        pessoa_ou_erro(pessoa_id)
+        ids = conferir_ids(pedido.ids)
+        mudou = escrever(lambda con: sum(rostos_mod.responder(con, pessoa_id, i, pedido.sim) for i in ids))
+        if mudou and pedido.sim:
+            estado().motor.enfileirar("agrupar_rostos", {}, prioridade=-2)   # o exemplo novo pode achar outros
+        return {"mudou": mudou}
 
     # ------------------------------------------------------------------ pessoas (Etapa 7.2)
 

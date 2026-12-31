@@ -936,3 +936,20 @@ a.circulo-grande { display: block; }
 .tabela-programas { width: 100%; border-collapse: collapse; }
 .tabela-programas td { padding: 8px 6px; border-top: 1px solid var(--borda); vertical-align: middle; }
 .tabela-programas tr.liberada td { opacity: .7; }
+
+/* v0.10.0: itens ensinados e revisão "é / não é" */
+.grade-itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; max-width: 1100px; }
+.cartao-item { color: inherit; text-decoration: none; display: flex; flex-direction: column; min-width: 0; }
+.cartao-item b { margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cartao-item small { color: var(--suave); }
+.capa-item { aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--placeholder); display: grid; place-items: center; }
+.capa-item img { width: 100%; height: 100%; object-fit: cover; }
+.modal.revisar { width: min(720px, 94vw); }
+.revisar-cab { display: flex; align-items: center; }
+.revisar-foto { position: relative; height: min(56vh, 520px); margin: 4px 22px 0; display: grid; place-items: center; background: #000; border-radius: 12px; overflow: hidden; }
+.revisar-foto > img:first-child { max-width: 100%; max-height: 100%; object-fit: contain; }
+.revisar-rosto { position: absolute; left: 12px; bottom: 12px; width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; }
+.revisar-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px 22px 4px; }
+.revisar-botoes .btn { justify-content: center; padding: 12px; font-size: 15px; }
+.revisar-vazio { padding: 48px 22px; text-align: center; color: var(--suave); }
+.revisar-pe { display: flex; align-items: center; gap: 16px; }

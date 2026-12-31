@@ -1,8 +1,10 @@
 {
-  "versao": "0.9.5",
-  "tag": "v0.9.5",
+  "versao": "0.10.0",
+  "tag": "v0.10.0",
   "data": "2026-12-31",
   "notas": [
-    "Player de vídeo: barra de volume mais comprida, com o número do volume ao lado (0 a 100)."
+    "Ensinar item: mostre fotos da \"Minha moto\" e o app procura as outras. Você responde \"é\" ou \"não é\" e ele vai acertando mais.",
+    "Pessoas: revise os rostos em que a IA ficou na dúvida.",
+    "Explorar mostra os seus itens, e a busca pelo nome abre o item."
   ]
 }

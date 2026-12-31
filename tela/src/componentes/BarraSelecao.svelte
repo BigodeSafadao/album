@@ -26,6 +26,12 @@
     </button>
     <button class="icone" title="Adicionar a um álbum" onclick={() => comSelecao("album")}><Icone nome="albumMais" /></button>
     <button class="icone" title="Adicionar marcador" onclick={() => comSelecao("marcador")}><Icone nome="marcador" /></button>
+    {#if tela === "item"}
+      <button class="btn sec com-icone" title="É este item: vira exemplo" onclick={() => comSelecao("item-sim")}><Icone nome="check" tamanho={20} />É</button>
+      <button class="btn sec com-icone" title="Não é este item: sai daqui e ensina o app" onclick={() => comSelecao("item-nao")}><Icone nome="fechar" tamanho={20} />Não é</button>
+    {:else}
+      <button class="icone" title="Ensinar item (ex.: Minha moto): o app procura as outras fotos dele" onclick={() => comSelecao("item")}><Icone nome="ia" /></button>
+    {/if}
     <button class="icone" title="Corrigir a data" onclick={() => comSelecao("data")}><Icone nome="calendario" /></button>
     <button class="icone" title="Apresentação de slides com as selecionadas" onclick={() => comSelecao("slides")}><Icone nome="slides" /></button>
     <button class="icone" title="Criar vídeo (MP4 com música) com as selecionadas" onclick={() => comSelecao("video")}><Icone nome="filme" /></button>

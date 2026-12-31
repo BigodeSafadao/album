@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 0.10.0 — ensinar item ("é" / "não é")
+
+- **Ensinar item**: selecione de 5 a 10 fotos da sua moto, dê um nome, e o app procura as outras. Em **Revisar**, ele
+  mostra uma foto por vez e você responde **É** (S) ou **Não é** (N); cada resposta melhora as próximas.
+- Só as suas respostas ensinam: os palpites do app nunca viram exemplo sozinhos. Com menos de 3 exemplos ele só
+  pergunta, não classifica.
+- Fotos novas entram no item sozinhas quando o app tem certeza; as duvidosas vão para a revisão.
+- **Pessoas**: o mesmo Revisar, para os rostos em que a IA ficou na dúvida. Um "não é" vale para sempre.
+- **Explorar** mostra "Seus itens", e a busca pelo nome ("minha moto") abre o item.
+- Usa a leitura que a IA já fez de cada foto: não baixa nada novo e não precisa de placa de vídeo.
+
 ## 0.9.5 — volume do vídeo com número
 
 - No player de vídeo, a barra de volume ficou mais comprida e ganhou um número discreto ao lado (0 a 100, ou

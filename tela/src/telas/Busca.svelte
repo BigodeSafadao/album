@@ -25,8 +25,10 @@
 
   // Escreveu o nome de uma pessoa ("Ana"): mostra as fotos dela, por data.
   const pessoa = $derived(resumo && resumo.pessoa);
-  const fonte = $derived(pessoa ? `pessoa:${pessoa.id}` : fonteBusca);
+  const item = $derived(resumo && resumo.item);          // "minha moto": o item que você ensinou
+  const fonte = $derived(pessoa ? `pessoa:${pessoa.id}` : item ? `item:${item.id}` : fonteBusca);
   const ordemGrade = $derived(pessoa ? "" : ordem);
+  const temChips = $derived(!!(resumo && ((resumo.pessoas && resumo.pessoas.length) || (resumo.itens && resumo.itens.length))));
   const titulo = parecidasDe ? "Fotos parecidas" : `“${q}”`;
   const lendo = $derived(status && status.ligada && status.fotos.total && status.fotos.feitas + status.fotos.erros < status.fotos.total);
 </script>
@@ -49,9 +51,13 @@
   {/if}
 </div>
 
-{#if resumo && resumo.pessoas && resumo.pessoas.length}
+{#if temChips}
   <div class="chips-pessoas-busca">
-    {#each resumo.pessoas as p (p.id)}
+    {#each resumo.itens || [] as i (i.id)}
+      <a class="chip-pessoa" class:ativa={item && item.id === i.id} href="#/item/{i.id}">{#if i.capa}<img src={miniatura(i.capa)} alt="" />{/if}
+        <span><b>{i.nome}</b><small>{numero(i.fotos)} fotos</small></span></a>
+    {/each}
+    {#each resumo.pessoas || [] as p (p.id)}
       <a class="chip-pessoa" class:ativa={pessoa && pessoa.id === p.id} href="#/pessoa/{p.id}">{#if p.capa}<img src="/api/rostos/{p.capa}/imagem" alt="" />{/if}
         <span><b>{p.nome}</b><small>{numero(p.fotos)} fotos</small></span></a>
     {/each}
@@ -77,7 +83,7 @@
   <p class="meta" style="position:absolute;top:150px;left:20px">{resumo.sem_ia} — sem ela, só o nome das pessoas é procurado.</p>
 {:else if resumo}
   {#key fonte + ordemGrade}
-    <Grade {fonte} ordem={ordemGrade} topo={resumo.pessoas && resumo.pessoas.length ? 136 : 64} ativa={!app.escolhendo}
+    <Grade {fonte} ordem={ordemGrade} topo={temChips ? 136 : 64} ativa={!app.escolhendo}
            tituloGrupo={parecidasDe ? "Mais parecidas primeiro" : `Mais parecidas com “${q}” primeiro`}
            rotuloGrupo={`${numero(resumo.total)} ${resumo.total === 1 ? "resultado" : "resultados"}`}
            vazioTitulo={parecidasDe ? "Nenhuma foto parecida" : "Nada encontrado"}

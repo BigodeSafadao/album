@@ -20,6 +20,9 @@ export function comSelecao(nome) {
     case "excluir": return excluirParaSempre(ids, limpar);
     case "album": app.dialogo = { tipo: "album", ids, aoTerminar: limpar }; return;
     case "marcador": app.dialogo = { tipo: "marcador", ids, aoTerminar: limpar }; return;
+    case "item": app.dialogo = { tipo: "item", ids, aoTerminar: limpar }; return;
+    case "item-sim": return responderItem(ids, true);
+    case "item-nao": return responderItem(ids, false);
     case "data": app.dialogo = { tipo: "data", ids, aoTerminar: limpar }; return;
     case "remover-marcador": return removerDoMarcador(ids);
     case "trancar": return moverParaTrancada(ids, limpar);
@@ -31,6 +34,17 @@ export function comSelecao(nome) {
     case "remover-do-album": return removerDoAlbum(ids);
     case "capa": return usarComoCapa(ids[0]);
   }
+}
+
+async function responderItem(ids, sim) {
+  const rota = `/api/itens/${app.rota.id}/responder`;
+  try {
+    await post(rota, { ids, sim });
+    limpar(); dadosMudaram();
+    avisar(sim ? `Confirmado (${ids.length})` : `Não é (${ids.length}): o app vai evitar parecidas`, {
+      rotulo: "Desfazer", acao: async () => { await post(rota, { ids, sim: null }); dadosMudaram(); },
+    });
+  } catch (e) { avisar(e.message); }
 }
 
 async function removerDoAlbum(ids) {

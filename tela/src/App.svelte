@@ -6,6 +6,8 @@
   import Confirmar from "./componentes/Confirmar.svelte";
   import DialogoAlbum from "./componentes/DialogoAlbum.svelte";
   import DialogoData from "./componentes/DialogoData.svelte";
+  import DialogoItem from "./componentes/DialogoItem.svelte";
+  import Item from "./telas/Item.svelte";
   import DialogoMarcador from "./componentes/DialogoMarcador.svelte";
   import Grade from "./componentes/Grade.svelte";
   import Nav from "./componentes/Nav.svelte";
@@ -55,9 +57,9 @@
   const TELAS = ["fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas", "unidades",
                  "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
                  "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
-                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos"];
+                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item"];
   const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
-                   periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas" };
+                   periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas", item: "explorar" };
   let alturaNesteDia = $state(0);   // sem o número: volta para a lista
 
   function rotear() {
@@ -206,6 +208,7 @@
     {#if app.rota.tela === "explorar"}<section class="tela"><Explorar /></section>{/if}
     {#if app.rota.tela === "pessoas"}<section class="tela"><Pessoas /></section>{/if}
     {#if app.rota.tela === "pessoa"}<section class="tela">{#key app.rota.id}<Pessoa id={+app.rota.id} />{/key}</section>{/if}
+    {#if app.rota.tela === "item"}<section class="tela">{#key app.rota.id}<Item id={+app.rota.id} />{/key}</section>{/if}
     {#if app.rota.tela === "textos"}<section class="tela"><Textos /></section>{/if}
     {#if app.rota.tela === "limpeza"}<section class="tela"><Limpeza /></section>{/if}
     {#if app.rota.tela === "sembackup"}<section class="tela"><SemBackup id={app.rota.id} /></section>{/if}
@@ -226,6 +229,7 @@
 {#if app.nomesMusicas}<NomesMusicas />{/if}
 <AvisoDoDia />
 <Atualizacao />
+{#if app.dialogo && app.dialogo.tipo === "item"}<DialogoItem />{/if}
 {#if app.dialogo && app.dialogo.tipo === "marcador"}<DialogoMarcador />{/if}
 {#if app.ajuda}<Ajuda />{/if}
 <Aviso />

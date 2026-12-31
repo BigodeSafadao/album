@@ -315,8 +315,9 @@ def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
                 para_conhecidos(faltam, vl[ja], np.array([destino[int(i)] for i in ja], dtype=np.int64))
         # (a pessoa pode ter sido juntada com outra enquanto o cálculo rodava: aí o rosto espera a próxima vez)
         con.executemany("""UPDATE rostos SET pessoa_id = ? WHERE id = ? AND pessoa_id IS NULL AND manual = 0
-                           AND EXISTS (SELECT 1 FROM pessoas WHERE id = ?)""",
-                        [(p, livres[i]["id"], p) for i, p in destino.items()])
+                           AND EXISTS (SELECT 1 FROM pessoas WHERE id = ?)
+                           AND NOT EXISTS (SELECT 1 FROM rostos_negados n WHERE n.rosto_id = rostos.id AND n.pessoa_id = ?)""",
+                        [(p, livres[i]["id"], p, p) for i, p in destino.items()])
         resumo["atribuidos"] = len(destino)
         limpar_pessoas_vazias(con)
         con.execute("COMMIT")
@@ -324,6 +325,40 @@ def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
         con.execute("ROLLBACK")
         raise
     return resumo
+
+
+LIMIAR_DUVIDA = 0.35       # abaixo de LIMIAR não entra sozinho, mas vale perguntar "é a Ana?"
+
+
+def duvidas(con, pessoa_id: int, limite: int = 200) -> list[dict]:
+    """Rostos sem pessoa que podem ser desta (os mais parecidos primeiro), menos os que você já disse que não são."""
+    dela = con.execute("SELECT vetor FROM rostos WHERE pessoa_id = ?", (pessoa_id,)).fetchall()
+    livres = con.execute(
+        """SELECT r.id, r.midia_id, r.vetor FROM rostos r JOIN midias m ON m.id = r.midia_id
+           WHERE r.pessoa_id IS NULL AND r.manual = 0 AND m.na_lixeira_em IS NULL AND m.trancada = 0
+             AND NOT EXISTS (SELECT 1 FROM rostos_negados n WHERE n.rosto_id = r.id AND n.pessoa_id = ?)""",
+        (pessoa_id,)).fetchall()
+    if not dela or not livres:
+        return []
+    notas = np.zeros(len(livres), dtype=np.float32)
+    vd, vl = _vetores(dela), _vetores(livres)
+    for ini in range(0, len(vl), 2048):
+        notas[ini:ini + 2048] = (vl[ini:ini + 2048] @ vd.T).max(axis=1)
+    return [{"rosto_id": livres[i]["id"], "midia_id": livres[i]["midia_id"]}
+            for i in np.argsort(-notas)[:limite] if notas[i] >= LIMIAR_DUVIDA]
+
+
+def responder(con, pessoa_id: int, rosto_id: int, sim: bool | None) -> bool:
+    """"É" / "não é" de um rosto (None desfaz). False se o rosto não existe ou já é de outra pessoa."""
+    r = con.execute("SELECT pessoa_id FROM rostos WHERE id = ?", (rosto_id,)).fetchone()
+    if r is None or r[0] not in (None, pessoa_id):
+        return False
+    con.execute("DELETE FROM rostos_negados WHERE rosto_id = ? AND pessoa_id = ?", (rosto_id, pessoa_id))
+    con.execute("UPDATE rostos SET pessoa_id = ?, manual = ? WHERE id = ?",
+                (pessoa_id if sim else None, 1 if sim else 0, rosto_id))
+    if sim is False:
+        con.execute("INSERT INTO rostos_negados (rosto_id, pessoa_id) VALUES (?, ?)", (rosto_id, pessoa_id))
+    return True
 
 
 def limpar_pessoas_vazias(con) -> int:

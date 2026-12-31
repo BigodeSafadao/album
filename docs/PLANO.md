@@ -15,6 +15,7 @@ Cada etapa termina com uma versão que funciona e passa nos testes.
 | 5 — Momentos especiais | Eventos, viagens, aniversários e datas especiais, feriados BR, períodos da vida, "Neste dia", retrospectivas, apresentação de slides | O app acha sozinho os dias marcantes, com o nome certo | **Feita (v0.5.0)** |
 | 6 — Lugares e mapa | Nome da cidade pelo GPS sem internet (base GeoNames); mapa | — | A fazer (mapa online/offline: decidir no fim) |
 | 7 — IA | 7.1 busca por texto ("praia", "bolo") e fotos parecidas · 7.2 rostos e pessoas · 7.3 texto dentro de prints e documentos · 7.4 fotos quase iguais (redimensionadas, do WhatsApp) em Cópias | Achar "bolo de aniversário" sem nenhuma etiqueta | **Em andamento** — 7.1 (v0.7.0), 7.2 (v0.7.2, v0.7.3) e 7.3 (v0.7.5) feitas |
+| 7.5 — Ensinar item | Itens seus ("minha moto") com "é / não é", o mesmo em Pessoas, e no Explorar e na busca | O app acha o item sozinho depois de algumas respostas | **Feita (v0.10.0)**; falta medir com a coleção real |
 | 8 — Extras Google Fotos | Edição básica (sempre salva uma cópia), colagens, exportar, acesso pelo celular | — | A fazer |
 | 9 — Instalador | Instalador, abrir com o Windows, atualização segura | — | A fazer (o backup automático do banco já entrou na v0.4.2) |
 
