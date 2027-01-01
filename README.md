@@ -3,7 +3,7 @@
 App pessoal para organizar fotos e vídeos de todos os HDs, no estilo Google Fotos, usando o Immich como referência.
 "Álbum" é um nome provisório (antes "AppFotos"; a pasta do projeto e a dos dados continuam com o nome antigo).
 
-**Versão atual:** 0.10.1 — instalador de um arquivo só e atualização pela internet (o app avisa sozinho e reabre na versão nova). Etapa 7 (IA): busca por texto, fotos parecidas, pessoas (rostos) e texto dentro das fotos. Próximo: fotos quase iguais. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
+**Versão atual:** 0.11.0 — instalador de um arquivo só e atualização pela internet (o app avisa sozinho e reabre na versão nova). Etapa 7 (IA): busca por texto, fotos parecidas, pessoas (rostos) e texto dentro das fotos. Próximo: fotos quase iguais. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
 
 ## Como abrir
 

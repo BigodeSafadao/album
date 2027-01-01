@@ -202,6 +202,7 @@ def ler_rostos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=
             break
         rostos, lidos = [], []
         for r in lote:
+            ia.dar_passagem(parar)
             if parar is not None and parar.is_set():
                 break
             try:
@@ -255,7 +256,8 @@ def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
     """Põe cada rosto sem pessoa na pessoa mais parecida, ou cria pessoas novas com os que sobram.
     Rostos que você corrigiu (manual = 1) nunca mudam de pessoa."""
     resumo = {"atribuidos": 0, "pessoas_novas": 0}
-    conhecidos = con.execute("SELECT id, pessoa_id, vetor FROM rostos WHERE pessoa_id IS NOT NULL").fetchall()
+    conhecidos = con.execute("SELECT id, pessoa_id, vetor FROM rostos WHERE pessoa_id IS NOT NULL AND modelo != ?",
+                             (MANUAL,)).fetchall()
     livres = con.execute("SELECT id, vetor FROM rostos WHERE pessoa_id IS NULL AND manual = 0").fetchall()
     if not livres:
         return resumo
@@ -327,17 +329,25 @@ def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
     return resumo
 
 
-LIMIAR_DUVIDA = 0.35       # abaixo de LIMIAR não entra sozinho, mas vale perguntar "é a Ana?"
+LIMIAR_DUVIDA = 0.30       # abaixo de LIMIAR não entra sozinho, mas vale perguntar "é a Ana?"
+MANUAL = "manual"          # "a Ana está nesta foto" dito por você onde a IA não achou o rosto (sem vetor, sem caixa)
 
 
-def duvidas(con, pessoa_id: int, limite: int = 200) -> list[dict]:
-    """Rostos sem pessoa que podem ser desta (os mais parecidos primeiro), menos os que você já disse que não são."""
-    dela = con.execute("SELECT vetor FROM rostos WHERE pessoa_id = ?", (pessoa_id,)).fetchall()
+def _media_dos_maiores(s: np.ndarray, k: int = 3) -> np.ndarray:
+    k = min(k, s.shape[1])
+    return np.sort(s, axis=1)[:, -k:].mean(axis=1)
+
+
+def duvidas(con, pessoa_id: int, limite: int = 300) -> list[dict]:
+    """Rostos sem pessoa que podem ser desta (os mais parecidos primeiro), menos os que você já disse que não são
+    e os que estão no "?"."""
+    dela = con.execute("SELECT vetor FROM rostos WHERE pessoa_id = ? AND modelo != ?", (pessoa_id, MANUAL)).fetchall()
     livres = con.execute(
         """SELECT r.id, r.midia_id, r.vetor FROM rostos r JOIN midias m ON m.id = r.midia_id
            WHERE r.pessoa_id IS NULL AND r.manual = 0 AND m.na_lixeira_em IS NULL AND m.trancada = 0
-             AND NOT EXISTS (SELECT 1 FROM rostos_negados n WHERE n.rosto_id = r.id AND n.pessoa_id = ?)""",
-        (pessoa_id,)).fetchall()
+             AND NOT EXISTS (SELECT 1 FROM rostos_negados n WHERE n.rosto_id = r.id AND n.pessoa_id = ?)
+             AND NOT EXISTS (SELECT 1 FROM rostos_talvez t WHERE t.rosto_id = r.id AND t.pessoa_id = ?)""",
+        (pessoa_id, pessoa_id)).fetchall()
     if not dela or not livres:
         return []
     notas = np.zeros(len(livres), dtype=np.float32)
@@ -348,17 +358,164 @@ def duvidas(con, pessoa_id: int, limite: int = 200) -> list[dict]:
             for i in np.argsort(-notas)[:limite] if notas[i] >= LIMIAR_DUVIDA]
 
 
-def responder(con, pessoa_id: int, rosto_id: int, sim: bool | None) -> bool:
-    """"É" / "não é" de um rosto (None desfaz). False se o rosto não existe ou já é de outra pessoa."""
-    r = con.execute("SELECT pessoa_id FROM rostos WHERE id = ?", (rosto_id,)).fetchone()
+def em_duvida(con, pessoa_id: int) -> list[dict]:
+    """Os que você marcou com "?" para esta pessoa e ainda não decidiu."""
+    return [{"rosto_id": r[0], "midia_id": r[1]} for r in con.execute(
+        """SELECT r.id, r.midia_id FROM rostos_talvez t JOIN rostos r ON r.id = t.rosto_id
+           WHERE t.pessoa_id = ? AND (r.pessoa_id IS NULL) ORDER BY t.rowid""", (pessoa_id,))]
+
+
+def responder(con, pessoa_id: int, rosto_id: int, sim: bool | None, talvez: bool = False) -> bool:
+    """"É" / "não é" / "?" de um rosto (sim=None desfaz). False se o rosto não existe ou já é de outra pessoa."""
+    r = con.execute("SELECT pessoa_id, modelo FROM rostos WHERE id = ?", (rosto_id,)).fetchone()
     if r is None or r[0] not in (None, pessoa_id):
         return False
     con.execute("DELETE FROM rostos_negados WHERE rosto_id = ? AND pessoa_id = ?", (rosto_id, pessoa_id))
+    con.execute("DELETE FROM rostos_talvez WHERE rosto_id = ? AND pessoa_id = ?", (rosto_id, pessoa_id))
+    if r[1] == MANUAL and not sim:             # só existia porque você disse que a pessoa estava na foto
+        con.execute("DELETE FROM rostos WHERE id = ?", (rosto_id,))
+        return True
     con.execute("UPDATE rostos SET pessoa_id = ?, manual = ? WHERE id = ?",
                 (pessoa_id if sim else None, 1 if sim else 0, rosto_id))
-    if sim is False:
+    if talvez:
+        con.execute("INSERT INTO rostos_talvez (rosto_id, pessoa_id) VALUES (?, ?)", (rosto_id, pessoa_id))
+    elif sim is False:
         con.execute("INSERT INTO rostos_negados (rosto_id, pessoa_id) VALUES (?, ?)", (rosto_id, pessoa_id))
     return True
+
+
+def marcar_fotos(con, pessoa_id: int, midias: list[int], sim: bool) -> dict:
+    """"A Ana está nestas fotos" / "não é a Ana" para fotos inteiras. Em cada foto escolhe o rosto certo:
+    o único da foto, ou o mais parecido com ela entre os que não têm nome. Sem rosto que sirva, guarda só que ela
+    está na foto (aparece nas fotos dela, mas não ensina). -> {rostos, so_foto, ja, fora}"""
+    resumo = {"rostos": 0, "so_foto": 0, "ja": 0, "fora": 0}
+    dela = _vetores(con.execute("SELECT vetor FROM rostos WHERE pessoa_id = ? AND modelo != ?", (pessoa_id, MANUAL)).fetchall())
+    for m in dict.fromkeys(midias):
+        rs = con.execute("""SELECT r.id, r.pessoa_id, r.vetor, r.modelo, p.nome FROM rostos r
+                            LEFT JOIN pessoas p ON p.id = r.pessoa_id WHERE r.midia_id = ?""", (m,)).fetchall()
+        meus = [r for r in rs if r["pessoa_id"] == pessoa_id]
+        if not sim:
+            for r in meus:
+                responder(con, pessoa_id, r["id"], False)
+            resumo["fora"] += bool(meus)
+            continue
+        if meus:
+            con.execute("UPDATE rostos SET manual = 1 WHERE midia_id = ? AND pessoa_id = ?", (m, pessoa_id))
+            resumo["ja"] += 1
+            continue
+        reais = [r for r in rs if r["modelo"] != MANUAL]
+        livres = [r for r in reais if not r["nome"]]          # rosto de alguém com nome não muda sozinho de dono
+        escolhido = None
+        if len(reais) == 1:
+            escolhido = reais[0] if livres else None
+        elif livres and len(dela):
+            notas = _media_dos_maiores(_vetores(livres) @ dela.T)
+            k = int(notas.argmax())
+            if notas[k] >= 0.2 or len(livres) == 1:
+                escolhido = livres[k]
+        if escolhido is not None:
+            con.execute("DELETE FROM rostos_negados WHERE rosto_id = ? AND pessoa_id = ?", (escolhido["id"], pessoa_id))
+            con.execute("DELETE FROM rostos_talvez WHERE rosto_id = ?", (escolhido["id"],))
+            con.execute("UPDATE rostos SET pessoa_id = ?, manual = 1 WHERE id = ?", (pessoa_id, escolhido["id"]))
+            resumo["rostos"] += 1
+        else:
+            n = con.execute("""INSERT INTO rostos (midia_id, x, y, w, h, nota, vetor, modelo, pessoa_id, manual)
+                               SELECT id, 0, 0, 0, 0, NULL, ?, ?, ?, 1 FROM midias WHERE id = ?""",
+                            (np.zeros(512, dtype=np.float16).tobytes(), MANUAL, pessoa_id, m)).rowcount
+            resumo["so_foto"] += n
+    limpar_pessoas_vazias(con)
+    return resumo
+
+
+# ============================================================================ a mesma pessoa separada em duas
+
+PAR_CENTRO = 0.25          # semelhança entre as "médias" das duas pessoas
+PAR_ROSTOS = 0.30          # ou entre os 5 pares de rostos mais parecidos
+
+
+def pares_parecidos(con, limite: int = 200) -> list[dict]:
+    """Pessoas que podem ser a mesma (ângulo diferente, celular na frente do rosto...), as mais parecidas primeiro.
+    Só pergunta: nunca junta sozinho. Ficam de fora as removidas da lista, as que você já respondeu, duas com nomes
+    diferentes e as que aparecem juntas nas mesmas fotos (aí são duas pessoas)."""
+    linhas = con.execute(
+        """SELECT r.pessoa_id, r.midia_id, r.vetor FROM rostos r JOIN pessoas p ON p.id = r.pessoa_id
+           JOIN midias m ON m.id = r.midia_id
+           WHERE p.oculta = 0 AND r.modelo != ? AND m.na_lixeira_em IS NULL AND m.trancada = 0
+           ORDER BY r.pessoa_id""", (MANUAL,)).fetchall()
+    if not linhas:
+        return []
+    nomes = {r[0]: r[1] for r in con.execute("SELECT id, nome FROM pessoas")}
+    v, dono = _vetores(linhas), np.array([r["pessoa_id"] for r in linhas], dtype=np.int64)
+    ps, inicio = np.unique(dono, return_index=True)
+    fim = np.append(inicio[1:], len(dono))
+    centros = np.stack([v[a:b].mean(axis=0) for a, b in zip(inicio, fim)])
+    centros /= np.maximum(np.linalg.norm(centros, axis=1, keepdims=True), 1e-6)
+    fotos = [{r["midia_id"] for r in linhas[a:b]} for a, b in zip(inicio, fim)]
+    vistos = {(r[0], r[1]) for r in con.execute("SELECT a, b FROM pessoas_diferentes")}
+    c = centros @ centros.T
+    saida = []
+    for i in range(len(ps)):
+        for j in range(i + 1, len(ps)):
+            a, b = int(ps[i]), int(ps[j])
+            if c[i, j] < 0.12 or (a, b) in vistos or (nomes[a] and nomes[b]):
+                continue
+            juntas = len(fotos[i] & fotos[j])
+            if juntas >= 2 or (juntas and min(len(fotos[i]), len(fotos[j])) <= 5):
+                continue
+            s = (v[inicio[i]:fim[i]] @ v[inicio[j]:fim[j]].T).ravel()
+            k = min(5, len(s))
+            topo = float(np.partition(s, -k)[-k:].mean())
+            if c[i, j] >= PAR_CENTRO or topo >= PAR_ROSTOS:
+                saida.append({"a": a, "b": b, "nota": max(float(c[i, j]), topo)})
+    saida.sort(key=lambda x: -x["nota"])
+    return saida[:limite]
+
+
+def responder_par(con, a: int, b: int, talvez: bool | None) -> None:
+    """Guarda "não são a mesma" (False) ou "?" (True); None esquece a resposta."""
+    a, b = min(a, b), max(a, b)
+    con.execute("DELETE FROM pessoas_diferentes WHERE a = ? AND b = ?", (a, b))
+    if talvez is not None:
+        con.execute("INSERT INTO pessoas_diferentes (a, b, talvez) VALUES (?, ?, ?)", (a, b, int(talvez)))
+
+
+def juntar(con, destino: int, outra: int) -> list[int]:
+    """A outra vem para o destino e some. Devolve os rostos que vieram (para poder separar de novo)."""
+    con.execute("UPDATE pessoas SET nome = COALESCE(nome, (SELECT nome FROM pessoas WHERE id = ?)) WHERE id = ?", (outra, destino))
+    ids = [r[0] for r in con.execute("SELECT id FROM rostos WHERE pessoa_id = ?", (outra,))]
+    # Junção feita por você: esses rostos passam a ser "certos" e o agrupamento não os tira mais daí.
+    con.execute("UPDATE rostos SET pessoa_id = ?, manual = 1 WHERE pessoa_id = ?", (destino, outra))
+    # O que você já ensinou sobre a outra continua valendo.
+    con.execute("INSERT OR IGNORE INTO rostos_negados (rosto_id, pessoa_id) SELECT rosto_id, ? FROM rostos_negados WHERE pessoa_id = ?",
+                (destino, outra))
+    con.execute("INSERT OR IGNORE INTO rostos_talvez (rosto_id, pessoa_id) SELECT rosto_id, ? FROM rostos_talvez WHERE pessoa_id = ?",
+                (destino, outra))
+    for x, y, talvez in con.execute("SELECT a, b, talvez FROM pessoas_diferentes WHERE a = ? OR b = ?", (outra, outra)).fetchall():
+        o = y if x == outra else x
+        if o != destino:
+            con.execute("INSERT OR IGNORE INTO pessoas_diferentes (a, b, talvez) VALUES (?, ?, ?)",
+                        (min(o, destino), max(o, destino), talvez))
+    con.execute("DELETE FROM pessoas WHERE id = ?", (outra,))
+    return ids
+
+
+def separar(con, pessoa_id: int, rostos: list[int], nome: str | None = None) -> int | None:
+    """Desfaz uma junção: esses rostos voltam a ser uma pessoa à parte."""
+    nova = con.execute("INSERT INTO pessoas (nome) VALUES (?)", (nome,)).lastrowid
+    n = 0
+    for r in rostos:
+        n += con.execute("UPDATE rostos SET pessoa_id = ?, manual = 0 WHERE id = ? AND pessoa_id = ?",
+                         (nova, r, pessoa_id)).rowcount
+    limpar_pessoas_vazias(con)
+    return nova if n else None
+
+
+def melhores(con, pessoa_id: int, n: int = 6) -> list[int]:
+    """Os rostos mais nítidos e grandes da pessoa, de fotos diferentes (para comparar)."""
+    return [r[0] for r in con.execute(
+        """SELECT r.id, MAX(COALESCE(r.nota, 0) * r.w * r.h) AS q FROM rostos r JOIN midias m ON m.id = r.midia_id
+           WHERE r.pessoa_id = ? AND r.w > 0 AND m.na_lixeira_em IS NULL AND m.trancada = 0
+           GROUP BY r.midia_id ORDER BY q DESC LIMIT ?""", (pessoa_id, n))]
 
 
 def limpar_pessoas_vazias(con) -> int:
@@ -373,6 +530,8 @@ def recorte(pasta_miniaturas: Path, hash_: str, x: float, y: float, w: float, h:
     """O rosto com uma folga em volta, quadrado, para os círculos da tela."""
     img = imagem_da_midia(pasta_miniaturas, hash_).convert("RGB")
     W, H = img.size
+    if not w or not h:                         # pessoa marcada na foto sem rosto: o meio da foto
+        x, y, w, h = 0.25, 0.25, 0.5, 0.5
     cx, cy = (x + w / 2) * W, (y + h / 2) * H
     meio = max(w * W, h * H) * 0.8
     meio = max(min(meio, cx, cy, W - cx, H - cy), max(w * W, h * H) / 2, 1)     # quadrado, sem sair da foto se der

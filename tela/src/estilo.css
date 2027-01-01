@@ -953,3 +953,35 @@ a.circulo-grande { display: block; }
 .revisar-botoes .btn { justify-content: center; padding: 12px; font-size: 15px; }
 .revisar-vazio { padding: 48px 22px; text-align: center; color: var(--suave); }
 .revisar-pe { display: flex; align-items: center; gap: 16px; }
+
+/* v0.11.0: "?", pessoas repetidas, juntar várias e busca que acompanha a escrita */
+.modal.revisar { max-height: 96vh; overflow: auto; }
+.modal.revisar.calma { width: min(1100px, 96vw); }
+.revisar.calma .revisar-foto { height: min(60vh, 760px); }
+.revisar-botoes { grid-template-columns: 1fr 1fr 1fr; padding-bottom: 14px; }
+.revisar-abas { display: flex; gap: 4px; margin-left: 16px; }
+.revisar-abas button { border: 0; background: none; color: var(--suave); padding: 6px 12px; border-radius: 16px; cursor: pointer; font: inherit; font-size: 13px; }
+.revisar-abas button:hover { background: var(--hover); }
+.revisar-abas button.ativa { background: var(--hover); color: var(--texto); font-weight: 500; }
+.revisar-zoom { border: 0; padding: 0; background: none; width: 100%; height: 100%; min-height: 0; display: grid; place-items: center; cursor: zoom-in; overflow: hidden; }
+.revisar-zoom.zoom { cursor: zoom-out; }
+.revisar-zoom img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; transition: transform .15s; }
+.revisar-zoom.zoom img { transform: scale(3); }
+.revisar-exemplos { display: flex; align-items: center; gap: 8px; padding: 10px 22px 0; overflow-x: auto; }
+.revisar-exemplos img { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; flex: none; display: block; }
+.revisar-exemplos .meta { flex: none; width: 92px; }
+.revisar-exemplos.quadradas img { border-radius: 8px; }
+.revisar-exemplos button { border: 2px solid transparent; background: none; padding: 0; border-radius: 10px; cursor: pointer; flex: none; }
+.revisar-exemplos button.ativa { border-color: var(--destaque); }
+.par-pessoas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 8px 22px 0; }
+.lado-par { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--hover); border-radius: 14px; padding: 14px; min-width: 0; }
+.rostos-par { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 8px; }
+.rostos-par img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
+button.cartao-pessoa.escolhida .circulo-grande { box-shadow: 0 0 0 4px var(--destaque); }
+.selo-escolhida { position: absolute; top: 6px; right: calc(50% - 58px); width: 30px; height: 30px; border-radius: 50%; background: var(--destaque); color: #062e6f; display: grid; place-items: center; }
+.barra-juntar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; z-index: 30;
+  background: var(--painel); border: 1px solid var(--borda); border-radius: 28px; padding: 10px 12px 10px 22px; box-shadow: 0 8px 28px rgba(0,0,0,.45); white-space: nowrap; }
+.procurando { position: absolute; inset: 64px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.giro { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--hover); border-top-color: var(--destaque); animation: giro-busca .9s linear infinite; }
+@keyframes giro-busca { to { transform: rotate(360deg); } }
+body:has(.modal-fundo) .aviso-dia:not(.aviso-atualizacao) { display: none; }   /* não cobre os botões da janela aberta */

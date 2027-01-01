@@ -6,6 +6,7 @@
   import Confirmar from "./componentes/Confirmar.svelte";
   import DialogoAlbum from "./componentes/DialogoAlbum.svelte";
   import DialogoData from "./componentes/DialogoData.svelte";
+  import DialogoPessoa from "./componentes/DialogoPessoa.svelte";
   import DialogoItem from "./componentes/DialogoItem.svelte";
   import Item from "./telas/Item.svelte";
   import DialogoMarcador from "./componentes/DialogoMarcador.svelte";
@@ -229,6 +230,7 @@
 {#if app.nomesMusicas}<NomesMusicas />{/if}
 <AvisoDoDia />
 <Atualizacao />
+{#if app.dialogo && app.dialogo.tipo === "pessoa"}<DialogoPessoa />{/if}
 {#if app.dialogo && app.dialogo.tipo === "item"}<DialogoItem />{/if}
 {#if app.dialogo && app.dialogo.tipo === "marcador"}<DialogoMarcador />{/if}
 {#if app.ajuda}<Ajuda />{/if}

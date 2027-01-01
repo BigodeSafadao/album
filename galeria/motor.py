@@ -340,6 +340,21 @@ class Motor:
                 self.enfileirar("rostos", {}, prioridade=-2)
             if ia.texto_ligado(config) and ia.texto_pronto(config):
                 self.enfileirar("texto", {}, prioridade=-3)
+            self.enfileirar("ia_sugestoes", {}, prioridade=-2)
+        elif tipo == "ia_sugestoes":
+            # Deixa prontas as buscas sugeridas em Explorar (só na primeira vez; depois ficam guardadas).
+            from galeria import ia
+            if not config.get("ia_ligada") or not ia.modelo_pronto(config):
+                return
+            ajuste = ia.ajuste_busca(config)
+            for texto_sugestao in ia.SUGESTOES:
+                if self._parada(pesada=True).is_set():
+                    raise Interrompido()
+                try:
+                    ia.vetor_da_busca(config, texto_sugestao, ajuste)
+                except Exception as erro:  # noqa: BLE001 (a busca normal ainda tenta e mostra o erro)
+                    log.warning("IA: não consegui preparar as buscas sugeridas: %s", erro)
+                    return
         elif tipo == "texto":
             from galeria import ia, texto
             if not config.get("ia_ligada") or not ia.texto_ligado(config) or not ia.texto_pronto(config):

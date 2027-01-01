@@ -49,7 +49,7 @@ from galeria.unidades import UnidadeDetectada, cadastrar_unidade, detectar_unida
 log = logging.getLogger(__name__)
 
 PASTA_WEB = Path(__file__).parent / "web"
-VERSAO_API = 15
+VERSAO_API = 16
 COOKIE_TRANCADA = "album_trancada"
 # Este pedido veio de quem abriu a pasta trancada com a senha? (vale só durante o pedido)
 DESBLOQUEADO: contextvars.ContextVar[bool] = contextvars.ContextVar("desbloqueado", default=False)
@@ -166,7 +166,26 @@ class PedidoItem(BaseModel):
 
 class PedidoResposta(BaseModel):
     ids: list[int]
-    sim: bool | None                   # True = é, False = não é, None = desfazer a resposta
+    sim: bool | None = None            # True = é, False = não é, None = desfazer a resposta
+    talvez: bool = False               # "?": guardar para olhar com calma (não ensina nada)
+
+
+class PedidoPar(BaseModel):
+    a: int
+    b: int
+    resposta: str                      # "nao", "talvez" ou "desfazer" ("sim" é juntar)
+
+
+class PedidoSeparar(BaseModel):
+    rostos: list[int]
+    nome: str | None = None
+
+
+class PedidoFotosPessoa(BaseModel):
+    ids: list[int]                     # fotos
+    sim: bool = True
+    nome: str | None = None            # com nome e sem pessoa: cria (ou usa a que já tem esse nome)
+    tirar_de: int | None = None        # "não é a Ana, é a Bia"
 
 
 class PedidoJuntar(BaseModel):
@@ -2639,6 +2658,29 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
 
     ia_estado = {"download": ia.Download(), "resultados": {}}
 
+    def _ler_busca(frase: str):
+        import numpy as np
+        try:
+            linhas = consultar("SELECT vetor FROM ia_buscas WHERE modelo = ? AND frase = ?", (ia.CLIP["nome"], frase))
+        except Exception:  # noqa: BLE001 (é só um atalho: sem ele a busca calcula de novo)
+            return None
+        return np.frombuffer(linhas[0]["vetor"], dtype=np.float32) if linhas else None
+
+    def _guardar_busca(frase: str, vetor) -> None:
+        import numpy as np
+
+        def fazer(con):
+            con.execute("""INSERT INTO ia_buscas (modelo, frase, vetor) VALUES (?, ?, ?)
+                           ON CONFLICT (modelo, frase) DO UPDATE SET vetor = excluded.vetor""",
+                        (ia.CLIP["nome"], frase, np.asarray(vetor, dtype=np.float32).tobytes()))
+            con.execute("DELETE FROM ia_buscas WHERE rowid NOT IN (SELECT rowid FROM ia_buscas ORDER BY rowid DESC LIMIT 2000)")
+        try:
+            escrever(fazer)
+        except Exception:  # noqa: BLE001
+            log.debug("não guardei a busca", exc_info=True)
+
+    ia.BUSCADOR.ler, ia.BUSCADOR.guardar = _ler_busca, _guardar_busca
+
     def estado_ia() -> dict:
         e = estado()
         config = carregar_config(e.pastas)
@@ -2769,7 +2811,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 raise HTTPException(400, "Escreva o que procurar.")
             ajuste = ia.ajuste_busca(config)
             try:
-                vetor, _ = ia.vetor_da_busca(config, texto, ajuste)
+                with ia.na_frente():             # a leitura das fotos espera: o processador é todo da busca
+                    vetor, _ = ia.vetor_da_busca(config, texto, ajuste)
             except Exception as erro:  # noqa: BLE001
                 log.exception("IA: falha ao entender o texto")
                 ia.BUSCADOR.soltar()                     # abre de novo na próxima busca
@@ -2797,6 +2840,22 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             cache.pop(next(iter(cache)))
         cache[fonte] = (assinatura, ids)
         return ids
+
+    @app.post("/api/busca/preparar")
+    def preparar_busca():
+        """Clicou na caixa de busca: abre o modelo de texto enquanto a pessoa escreve."""
+        config = carregar_config(estado().pastas)
+        if not config.get("ia_ligada") or not ia.modelo_pronto(config) or ia.BUSCADOR.textual is not None:
+            return {"ok": True}
+
+        def abrir():
+            try:
+                with ia.na_frente():
+                    ia.BUSCADOR.preparar(config)
+            except Exception:  # noqa: BLE001 (a busca em si mostra o erro)
+                log.warning("IA: não consegui abrir o modelo de texto antes da hora", exc_info=True)
+        threading.Thread(target=abrir, name="ia-preparar", daemon=True).start()
+        return {"ok": True}
 
     @app.get("/api/busca")
     def buscar(q: str):
@@ -2864,7 +2923,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         confirmadas, auto = so_visiveis(r["confirmadas"]), so_visiveis(r["auto"])
         todas = confirmadas + auto
         return {"id": item["id"], "nome": item["nome"], "fotos": len(todas), "confirmadas": len(confirmadas),
-                "automaticas": len(auto), "duvidas": len(so_visiveis(r["duvidas"])), "exemplos": len(r["confirmadas"]),
+                "automaticas": len(auto), "duvidas": len(so_visiveis(r["duvidas"])), "talvez": len(so_visiveis(r["talvez"])), "exemplos": len(r["confirmadas"]),
                 "exemplos_lidos": r["lidos"], "minimo": itens_mod.MINIMO_EXEMPLOS, "capa": todas[0] if todas else None}
 
     def listar_itens() -> list[dict]:
@@ -2924,33 +2983,128 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def responder_item(item_id: int, pedido: PedidoResposta):
         item_ou_erro(item_id)
         ids = conferir_ids(pedido.ids)
-        return {"mudou": escrever(lambda con: itens_mod.responder(con, item_id, ids, pedido.sim))}
+        return {"mudou": escrever(lambda con: itens_mod.responder(con, item_id, ids, pedido.sim, pedido.talvez))}
 
     @app.get("/api/itens/{item_id}/duvidas")
-    def duvidas_do_item(item_id: int, n: int = 12):
+    def duvidas_do_item(item_id: int, n: int = 12, talvez: bool = False):
+        """talvez=true: as que você marcou com "?" para olhar com calma."""
         item_ou_erro(item_id)
-        ids = so_visiveis(resultado_do_item(item_id)["duvidas"])
-        return {"total": len(ids), "fila": [{"id": i, "midia_id": i} for i in ids[:max(1, min(n, 100))]]}
+        r = resultado_do_item(item_id)
+        guardadas = so_visiveis(r["talvez"])
+        ids = guardadas if talvez else so_visiveis(r["duvidas"])
+        return {"total": len(ids), "talvez": len(guardadas), "fila": [{"id": i, "midia_id": i} for i in ids[:max(1, min(n, 100))]]}
 
     @app.get("/api/pessoas/{pessoa_id}/duvidas")
-    def duvidas_da_pessoa(pessoa_id: int, n: int = 12):
+    def duvidas_da_pessoa(pessoa_id: int, n: int = 12, talvez: bool = False):
         pessoa_ou_erro(pessoa_id)
         e = estado()
         with e.trava:
-            fila = rostos_mod.duvidas(e.con, pessoa_id)
-        ok = set(so_visiveis([f["midia_id"] for f in fila]))
+            guardadas = rostos_mod.em_duvida(e.con, pessoa_id)
+            fila = guardadas if talvez else rostos_mod.duvidas(e.con, pessoa_id)
+        ok = set(so_visiveis([f["midia_id"] for f in fila + guardadas]))
         fila = [{"id": f["rosto_id"], "midia_id": f["midia_id"]} for f in fila if f["midia_id"] in ok]
-        return {"total": len(fila), "fila": fila[:max(1, min(n, 100))]}
+        return {"total": len(fila), "talvez": sum(g["midia_id"] in ok for g in guardadas), "fila": fila[:max(1, min(n, 100))]}
 
     @app.post("/api/pessoas/{pessoa_id}/responder")
     def responder_pessoa(pessoa_id: int, pedido: PedidoResposta):
         """"É" / "não é" para rostos (ids = rostos)."""
         pessoa_ou_erro(pessoa_id)
         ids = conferir_ids(pedido.ids)
-        mudou = escrever(lambda con: sum(rostos_mod.responder(con, pessoa_id, i, pedido.sim) for i in ids))
+        mudou = escrever(lambda con: sum(rostos_mod.responder(con, pessoa_id, i, pedido.sim, pedido.talvez) for i in ids))
         if mudou and pedido.sim:
             estado().motor.enfileirar("agrupar_rostos", {}, prioridade=-2)   # o exemplo novo pode achar outros
         return {"mudou": mudou}
+
+    # ------------------------------------------------------------------ a mesma pessoa separada em duas (v0.11.0)
+
+    def resumo_pessoa(p: dict) -> dict:
+        e = estado()
+        with e.trava:
+            return {**p, "rostos": rostos_mod.melhores(e.con, p["id"])}
+
+    @app.get("/api/pessoas/parecidas")
+    def pessoas_parecidas(n: int = 12, talvez: bool = False):
+        """Pares que podem ser a mesma pessoa. "a" é a que fica (com nome, ou a que tem mais fotos)."""
+        e = estado()
+        with e.trava:
+            guardados = [{"a": r[0], "b": r[1]} for r in e.con.execute(
+                "SELECT a, b FROM pessoas_diferentes WHERE talvez = 1 ORDER BY rowid")]
+            pares = guardados if talvez else rostos_mod.pares_parecidos(e.con)
+        vis = {p["id"]: p for p in listar_pessoas_visiveis()}
+        pares = [p for p in pares if p["a"] in vis and p["b"] in vis]
+        fila = []
+        for p in pares[:max(0, min(n, 50))]:
+            a, b = sorted((vis[p["a"]], vis[p["b"]]), key=lambda x: (x["nome"] is None, -x["fotos"]))
+            fila.append({"a": resumo_pessoa(a), "b": resumo_pessoa(b)})
+        return {"total": len(pares), "talvez": sum(g["a"] in vis and g["b"] in vis for g in guardados), "fila": fila}
+
+    @app.post("/api/pessoas/parecidas/resposta")
+    def responder_parecidas(pedido: PedidoPar):
+        pessoa_ou_erro(pedido.a)
+        pessoa_ou_erro(pedido.b)
+        if pedido.a == pedido.b or pedido.resposta not in ("nao", "talvez", "desfazer"):
+            raise HTTPException(400, "Resposta inválida.")
+        valor = {"nao": False, "talvez": True, "desfazer": None}[pedido.resposta]
+        escrever(lambda con: rostos_mod.responder_par(con, pedido.a, pedido.b, valor))
+        return {"ok": True}
+
+    @app.post("/api/pessoas/{pessoa_id}/separar")
+    def separar_pessoa(pessoa_id: int, pedido: PedidoSeparar):
+        """Desfaz uma junção: esses rostos voltam a ser uma pessoa à parte."""
+        pessoa_ou_erro(pessoa_id)
+        nova = escrever(lambda con: rostos_mod.separar(con, pessoa_id, conferir_ids(pedido.rostos), pedido.nome))
+        if nova is None:
+            raise HTTPException(404, "Esses rostos não estão mais nesta pessoa.")
+        return {"id": nova}
+
+    @app.get("/api/pessoas/{pessoa_id}/rostos")
+    def rostos_da_pessoa(pessoa_id: int, n: int = 6):
+        return {"rostos": resumo_pessoa({"id": pessoa_ou_erro(pessoa_id)["id"]})["rostos"][:max(1, min(n, 6))]}
+
+    def marcar_pessoa(pessoa_id: int | None, pedido: PedidoFotosPessoa) -> dict:
+        ids = so_visiveis(conferir_ids(pedido.ids))
+        nome = re.sub(r"\s+", " ", pedido.nome or "").strip()[:60]
+        if pessoa_id is None and not nome:
+            raise HTTPException(400, "Diga quem é.")
+        if pessoa_id is None:
+            pessoa_id = next((p["id"] for p in consultar("SELECT id, nome FROM pessoas WHERE nome IS NOT NULL")
+                              if _sem_acento(p["nome"]) == _sem_acento(nome)), None)
+        if not ids:
+            raise HTTPException(400, "Nenhuma foto escolhida.")
+
+        def fazer(con):
+            alvo = pessoa_id or con.execute("INSERT INTO pessoas (nome) VALUES (?)", (nome,)).lastrowid
+            if pedido.tirar_de and pedido.tirar_de != alvo:
+                # "Não é a Ana, é a Bia": o rosto que era da Ana nesta foto é exatamente o da Bia.
+                for m in ids:
+                    for (r,) in con.execute("SELECT id FROM rostos WHERE midia_id = ? AND pessoa_id = ?", (m, pedido.tirar_de)).fetchall():
+                        if rostos_mod.responder(con, pedido.tirar_de, r, False):
+                            rostos_mod.responder(con, alvo, r, True)
+                rostos_mod.limpar_pessoas_vazias(con)
+            return alvo, rostos_mod.marcar_fotos(con, alvo, ids, pedido.sim)
+        alvo, resumo = escrever(fazer)
+        estado().motor.enfileirar("agrupar_rostos", {}, prioridade=-2)
+        return {"id": alvo, **resumo}
+
+    @app.post("/api/pessoas/marcar")
+    def marcar_pessoa_nova(pedido: PedidoFotosPessoa):
+        return marcar_pessoa(None, pedido)
+
+    @app.post("/api/pessoas/{pessoa_id}/fotos")
+    def marcar_fotos_da_pessoa(pessoa_id: int, pedido: PedidoFotosPessoa):
+        pessoa_ou_erro(pessoa_id)
+        return marcar_pessoa(pessoa_id, pedido)
+
+    @app.get("/api/midias/{midia_id}/em-volta")
+    def em_volta(midia_id: int, n: int = 10):
+        """Fotos tiradas até 15 minutos antes ou depois: ajudam a reconhecer quem é."""
+        buscar_midia(midia_id)
+        return {"ids": [r["id"] for r in consultar(
+            f"""SELECT m.id FROM midias m JOIN midias o ON o.id = ?
+                WHERE m.id != o.id AND {VISIVEL} AND m.miniatura_status = 'ok'
+                  AND m.data_local BETWEEN strftime('%Y-%m-%dT%H:%M:%S', o.data_local, '-15 minutes')
+                                       AND strftime('%Y-%m-%dT%H:%M:%S', o.data_local, '+15 minutes')
+                ORDER BY ABS(julianday(m.data_local) - julianday(o.data_local)) LIMIT ?""", (midia_id, max(1, min(n, 30))))]}
 
     # ------------------------------------------------------------------ pessoas (Etapa 7.2)
 
@@ -3043,15 +3197,10 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                                              (pedido.capa_rosto_id, pessoa_id)))
         return pessoa(pessoa_id)
 
-    def juntar(destino: int, outra: int) -> None:
-        def fazer(con):
-            nome = con.execute("SELECT nome FROM pessoas WHERE id = ?", (destino,)).fetchone()[0]
-            if not nome:
-                con.execute("UPDATE pessoas SET nome = (SELECT nome FROM pessoas WHERE id = ?) WHERE id = ?", (outra, destino))
-            # Junção feita por você: esses rostos passam a ser "certos" e o agrupamento não os tira mais daí.
-            con.execute("UPDATE rostos SET pessoa_id = ?, manual = 1 WHERE pessoa_id = ?", (destino, outra))
-            con.execute("DELETE FROM pessoas WHERE id = ?", (outra,))
-        escrever(fazer)
+    def juntar(destino: int, outra: int) -> list[int]:
+        vieram = escrever(lambda con: rostos_mod.juntar(con, destino, outra))
+        estado().motor.enfileirar("agrupar_rostos", {}, prioridade=-2)       # os novos exemplos podem achar outros rostos
+        return vieram
 
     @app.post("/api/pessoas/{pessoa_id}/juntar")
     def juntar_pessoas(pessoa_id: int, pedido: PedidoJuntar):
@@ -3059,8 +3208,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         pessoa_ou_erro(pedido.outra)
         if pedido.outra == pessoa_id:
             raise HTTPException(400, "Escolha outra pessoa.")
-        juntar(pessoa_id, pedido.outra)
-        return pessoa(pessoa_id)
+        vieram = juntar(pessoa_id, pedido.outra)
+        return {**pessoa(pessoa_id), "vieram": vieram}
 
     @app.get("/api/ia/diagnostico-busca", response_class=HTMLResponse)
     def diagnostico_busca(q: str, z: float | None = None, faixa: float | None = None,
@@ -3121,7 +3270,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         # Quem você removeu de Pessoas (desconhecidos no fundo da foto) não aparece aqui.
         return consultar("""SELECT r.id, r.x, r.y, r.w, r.h, r.pessoa_id, r.manual, p.nome, p.oculta
                             FROM rostos r LEFT JOIN pessoas p ON p.id = r.pessoa_id
-                            WHERE r.midia_id = ? AND COALESCE(p.oculta, 0) = 0 ORDER BY r.x""", (midia_id,))
+                            WHERE r.midia_id = ? AND r.w > 0 AND COALESCE(p.oculta, 0) = 0 ORDER BY r.x""", (midia_id,))
 
     @app.post("/api/rostos/{rosto_id}/pessoa")
     def mudar_rosto(rosto_id: int, pedido: PedidoRosto):

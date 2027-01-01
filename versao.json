@@ -1,8 +1,11 @@
 {
-  "versao": "0.10.1",
-  "tag": "v0.10.1",
+  "versao": "0.11.0",
+  "tag": "v0.11.0",
   "data": "2026-12-31",
   "notas": [
-    "A IA lê primeiro todas as fotos; os vídeos ficam por último, do mais leve para o mais pesado."
+    "Pessoas: junte várias de uma vez, confira “São a mesma?” e diga “Quem é?” em qualquer foto.",
+    "Botão “Não sei”: guarda a foto em “Em dúvida” para você olhar com calma, grande e com zoom.",
+    "A busca não trava mais ao trocar de palavra, volta ao Explorar quando você apaga, e ficou mais rápida.",
+    "A análise da IA continua guardada: nada é lido de novo."
   ]
 }

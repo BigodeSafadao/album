@@ -87,23 +87,34 @@ def resultado(con, item_id: int) -> dict:
     ids, matriz = ia.INDICE.carregar(con)
     marca = tuple(con.execute("SELECT COUNT(*), COALESCE(SUM(sim), 0), MAX(feito_em) FROM item_respostas WHERE item_id = ?",
                               (item_id,)).fetchone())
+    talvez = [r[0] for r in con.execute("SELECT midia_id FROM item_talvez WHERE item_id = ? ORDER BY rowid", (item_id,))]
+    marca = (marca, tuple(talvez))
     assinatura = (ia.INDICE.assinatura, marca)
     if item_id in _cache and _cache[item_id][0] == assinatura:
         return _cache[item_id][1]
     resp = respostas(con, item_id)
     r = avaliar(np.asarray(ids), matriz, resp)
     r["confirmadas"] = [m for m, s in resp.items() if s]
+    fora = set(talvez)                         # "?": nem entra sozinha nem volta para a fila rápida
+    r["auto"], r["duvidas"] = [i for i in r["auto"] if i not in fora], [i for i in r["duvidas"] if i not in fora]
+    r["talvez"] = talvez
     if len(_cache) > 200:
         _cache.clear()
     _cache[item_id] = (assinatura, r)
     return r
 
 
-def responder(con, item_id: int, midias: list[int], sim: bool | None) -> int:
-    """sim=None desfaz a resposta. Só vale para mídias que existem."""
+def responder(con, item_id: int, midias: list[int], sim: bool | None, talvez: bool = False) -> int:
+    """sim=None desfaz a resposta; talvez=True é o "?" (guarda para olhar com calma). Só vale para mídias que existem."""
     n = 0
     for m in dict.fromkeys(midias):
-        if sim is None:
+        tirou = con.execute("DELETE FROM item_talvez WHERE item_id = ? AND midia_id = ?", (item_id, m)).rowcount
+        if talvez:
+            con.execute("DELETE FROM item_respostas WHERE item_id = ? AND midia_id = ?", (item_id, m))
+            n += con.execute("INSERT INTO item_talvez (item_id, midia_id) SELECT ?, id FROM midias WHERE id = ?",
+                             (item_id, m)).rowcount
+        elif sim is None:
+            n += tirou
             n += con.execute("DELETE FROM item_respostas WHERE item_id = ? AND midia_id = ?", (item_id, m)).rowcount
         else:
             n += con.execute(

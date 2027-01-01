@@ -1,5 +1,6 @@
 <script>
   // Resultados da busca por texto ("praia") ou das fotos parecidas com uma foto. Tudo feito pela IA no próprio PC.
+  import { onDestroy } from "svelte";
   import Grade from "../componentes/Grade.svelte";
   import Icone from "../componentes/Icone.svelte";
   import { api, miniatura } from "../lib/api.js";
@@ -12,11 +13,18 @@
   let ordem = $state(Prefs.ler("busca.ordem", "relevancia"));
   function mudarOrdem(e) { ordem = e.currentTarget.value; Prefs.gravar("busca.ordem", ordem); }
 
+  // Trocou de busca antes de esta terminar: larga esta (a resposta atrasada não aparece por cima da nova).
+  const largar = new AbortController();
+  onDestroy(() => largar.abort());
+  let demorando = $state(false);
   async function carregar() {
+    const aviso = setTimeout(() => (demorando = true), 2500);
     try {
-      resumo = parecidasDe ? await api(`/api/parecidas/${parecidasDe}`) : await api(`/api/busca?q=${encodeURIComponent(q)}`);
+      resumo = await api(parecidasDe ? `/api/parecidas/${parecidasDe}` : `/api/busca?q=${encodeURIComponent(q)}`, { signal: largar.signal });
       erro = null;
-    } catch (e) { erro = { status: e.status, texto: e.message }; resumo = null; }
+    } catch (e) {
+      if (e.name === "AbortError") return; erro = { status: e.status, texto: e.message }; resumo = null; }
+    finally { clearTimeout(aviso); demorando = false; }
     api("/api/ia").then((r) => (status = r)).catch(() => {});
   }
   $effect(() => { app.versaoDados; carregar(); });
@@ -51,6 +59,12 @@
   {/if}
 </div>
 
+{#if !resumo && !erro}
+  <div class="procurando"><span class="giro"></span>
+    <p>Procurando{parecidasDe ? " fotos parecidas" : ` “${q}”`}…</p>
+    {#if demorando}<p class="meta">A IA está abrindo. Só a primeira busca demora; as próximas são rápidas.</p>{/if}
+  </div>
+{/if}
 {#if temChips}
   <div class="chips-pessoas-busca">
     {#each resumo.itens || [] as i (i.id)}

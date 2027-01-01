@@ -4,8 +4,26 @@
   import { api } from "../lib/api.js";
 
   // A busca mostra o texto procurado enquanto a tela de resultados está aberta.
-  let texto = $state("");
-  $effect(() => { texto = app.rota.tela === "busca" ? app.rota.caminho : ""; });     // muda só ao trocar de tela
+  let texto = $state(""), campo = $state(null), espera = null;
+  $effect(() => {
+    const t = app.rota.tela === "busca" ? app.rota.caminho : "";
+    // Você continuou escrevendo enquanto a busca abria: não apaga o que já está na caixa.
+    if (campo && document.activeElement === campo && espera) return;
+    texto = t;
+  });
+  // v0.11.0: em Explorar e nos resultados a busca acompanha o que você escreve. Apagou tudo: volta para Explorar.
+  function buscar(q) {
+    clearTimeout(espera); espera = null;
+    if (q && !(app.rota.tela === "busca" && app.rota.caminho === q)) ir("busca/" + encodeURIComponent(q));
+  }
+  function escreveu() {
+    clearTimeout(espera); espera = null;
+    const q = texto.trim();
+    if (!q) { if (app.rota.tela === "busca") ir("explorar"); return; }
+    if (q.length >= 3 && (app.rota.tela === "busca" || app.rota.tela === "explorar")) espera = setTimeout(() => buscar(texto.trim()), 800);
+  }
+  function limparBusca() { texto = ""; escreveu(); campo && campo.focus(); }
+  const preparar = () => { api("/api/busca/preparar", { method: "POST" }).catch(() => {}); };
   import { falta, NOMES, numero } from "../lib/util.js";
 
   // Pílula do motor: só aparece quando o app está trabalhando.
@@ -53,11 +71,11 @@
 
 <header class="topo">
   <div class="logo"><img class="marca-img" src="/web/icone.svg" alt="" />{app.nome || "Álbum"}</div>
-  <form class="busca" role="search" onsubmit={(e) => { e.preventDefault(); const q = texto.trim(); if (q) ir("busca/" + encodeURIComponent(q)); }}>
+  <form class="busca" role="search" onsubmit={(e) => { e.preventDefault(); buscar(texto.trim()); }}>
     <Icone nome="busca" tamanho={20} />
-    <input bind:value={texto} placeholder="Pesquisar nas suas fotos — ex.: praia, bolo, cachorro" aria-label="Pesquisar nas fotos"
-           onkeydown={(e) => { if (e.key === "Escape") { texto = ""; e.currentTarget.blur(); } }} />
-    {#if texto}<button type="button" class="icone pequeno" title="Limpar" onclick={() => (texto = "")}><Icone nome="fechar" tamanho={18} /></button>{/if}
+    <input bind:this={campo} bind:value={texto} oninput={escreveu} onfocus={preparar} placeholder="Pesquisar nas suas fotos — ex.: praia, bolo, cachorro" aria-label="Pesquisar nas fotos"
+           onkeydown={(e) => { if (e.key === "Escape") { limparBusca(); e.currentTarget.blur(); } }} />
+    {#if texto}<button type="button" class="icone pequeno" title="Limpar" onclick={limparBusca}><Icone nome="fechar" tamanho={18} /></button>{/if}
   </form>
   <div class="espaco"></div>
   {#if pilula}

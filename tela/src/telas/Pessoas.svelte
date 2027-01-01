@@ -1,10 +1,11 @@
 <script>
   // Pessoas (Etapa 7.2): os rostos que a IA juntou. Dê nome, junte quem está repetido, esconda quem não interessa.
   import Icone from "../componentes/Icone.svelte";
-  import { api, patch } from "../lib/api.js";
+  import RevisarPares from "../componentes/RevisarPares.svelte";
+  import { api, patch, post } from "../lib/api.js";
   import { comPrevia } from "../lib/cache.js";
   import { removerPessoa } from "../lib/pessoas.js";
-  import { app, ir } from "../lib/estado.svelte.js";
+  import { app, avisar, dadosMudaram, ir } from "../lib/estado.svelte.js";
   import { numero } from "../lib/util.js";
 
   let dados = $state(null), ocultas = $state(false), erro = $state(null), ia = $state(null);
@@ -12,7 +13,30 @@
     app.versaoDados; Math.floor(app.novidades / 5);
     carregar();
     api("/api/ia").then((r) => (ia = r)).catch(() => {});
+    api("/api/pessoas/parecidas?n=0").then((r) => (pares = r.total + r.talvez)).catch(() => {});
   });
+  // Juntar várias de uma vez: "estas 3 são a mesma".
+  let pares = $state(0), conferindo = $state(false), juntando = $state(false), escolhidas = $state([]), ocupado = $state(false);
+  const marcar = (id) => (escolhidas = escolhidas.includes(id) ? escolhidas.filter((x) => x !== id) : [...escolhidas, id]);
+  function sairDeJuntar() { juntando = false; escolhidas = []; }
+  function juntar() {
+    const ps = dados.pessoas.filter((p) => escolhidas.includes(p.id)).sort((a, b) => !a.nome - !b.nome || b.fotos - a.fotos);
+    if (ps.length < 2) return;
+    const nomes = ps.filter((p) => p.nome).map((p) => p.nome), fica = ps[0];
+    app.dialogo = { tipo: "confirmar", titulo: `Juntar as ${ps.length}?`, botao: "Juntar",
+      texto: `As fotos de todas passam para ${fica.nome || "uma só pessoa"}, e a IA aprende esses rostos.`
+        + (nomes.length > 1 ? `\n\nAtenção: você escolheu pessoas com nomes diferentes (${nomes.join(", ")}). Só o nome ${fica.nome} continua.` : ""),
+      aoConfirmar: async () => {
+        ocupado = true;
+        try {
+          for (const p of ps.slice(1)) await post(`/api/pessoas/${fica.id}/juntar`, { outra: p.id });
+          avisar(fica.nome ? `Tudo junto em ${fica.nome}` : "Juntadas. Clique na pessoa para dar o nome.");
+          sairDeJuntar();
+        } catch (e) { avisar(e.message); }
+        ocupado = false; dadosMudaram();
+      } };
+  }
+  function tecla(e) { if (juntando && e.key === "Escape" && !app.dialogo) { e.stopPropagation(); sairDeJuntar(); } }
   function carregar() {
     comPrevia(`/api/pessoas?ocultas=${ocultas}`, (r) => { dados = r; erro = null; }, api).catch((e) => (erro = e.message));
   }
@@ -24,6 +48,8 @@
   const semNome = $derived(dados ? dados.pessoas.filter((p) => !p.nome) : []);
 </script>
 
+<svelte:window onkeydowncapture={tecla} />
+
 <div class="tela-pagina" style="position:absolute;inset:0">
   <div style="display:flex;align-items:center;gap:12px">
     <h1 style="margin:0">Pessoas</h1>
@@ -32,8 +58,11 @@
       <label class="meta" style="display:flex;gap:6px;align-items:center;cursor:pointer">
         <input type="checkbox" bind:checked={ocultas} /> Mostrar as removidas{dados.ocultas ? ` (${dados.ocultas})` : ""}</label>
     {/if}
+    {#if pares && !juntando}<button class="btn" title="A IA acha que estas podem ser a mesma pessoa" onclick={() => (conferindo = true)}><Icone nome="ajuda" tamanho={20} />São a mesma? {numero(pares)}</button>{/if}
+    {#if dados && dados.pessoas.length > 1 && !juntando}<button class="btn sec" title="Escolher várias que são a mesma pessoa" onclick={() => (juntando = true)}><Icone nome="pessoa" tamanho={20} />Juntar</button>{/if}
   </div>
-  <p class="sub">A IA junta os rostos parecidos. Clique numa pessoa para dar o nome, juntar com outra ou corrigir.
+  <p class="sub">A IA junta os rostos parecidos. Clique numa pessoa para dar o nome ou corrigir.
+    A mesma pessoa apareceu duas vezes? Use <b>Juntar</b>.
     O <b>×</b> tira da lista quem você não conhece (e rostos parecidos não voltam). Tudo fica só no app: as fotos não mudam.</p>
 
   {#if ia && (!ia.ligada || !ia.rostos_ligado || !ia.modelo_rostos.pronto) && !(dados && dados.pessoas.length)}
@@ -64,6 +93,13 @@
         {#if titulo}<h2>{titulo} <span class="meta">({lista.length})</span></h2>{/if}
         <div class="grade-pessoas">
           {#each lista as p (p.id)}
+            {#if juntando}
+            <button class="cartao-pessoa" class:escolhida={escolhidas.includes(p.id)} aria-pressed={escolhidas.includes(p.id)} onclick={() => marcar(p.id)}>
+              <span class="circulo-grande">{#if p.capa}<img src="/api/rostos/{p.capa}/imagem" alt="" loading="lazy" />{/if}</span>
+              {#if escolhidas.includes(p.id)}<span class="selo-escolhida"><Icone nome="check" tamanho={18} /></span>{/if}
+              <b>{p.nome || "Sem nome"}</b><small>{numero(p.fotos)} {p.fotos === 1 ? "foto" : "fotos"}</small>
+            </button>
+            {:else}
             <div class="cartao-pessoa" class:oculta={p.oculta}>
               <a class="circulo-grande" href="#/pessoa/{p.id}">{#if p.capa}<img src="/api/rostos/{p.capa}/imagem" alt="" loading="lazy" />{/if}</a>
               {#if p.oculta}
@@ -75,9 +111,18 @@
               <a class="nome-pessoa" href="#/pessoa/{p.id}"><b>{p.nome || "Adicionar nome"}</b>
                 <small>{numero(p.fotos)} {p.fotos === 1 ? "foto" : "fotos"}{p.oculta ? " · removida" : ""}</small></a>
             </div>
+            {/if}
           {/each}
         </div>
       {/if}
     {/each}
   {/if}
 </div>
+{#if juntando}
+  <div class="barra-juntar">
+    <span>{escolhidas.length < 2 ? "Clique em todas que são a mesma pessoa" : `${escolhidas.length} escolhidas`}</span>
+    <button class="btn sec" onclick={sairDeJuntar}>Cancelar</button>
+    <button class="btn" disabled={escolhidas.length < 2 || ocupado} onclick={juntar}>{ocupado ? "Juntando…" : "Juntar"}</button>
+  </div>
+{/if}
+{#if conferindo}<RevisarPares aoFechar={() => (conferindo = false)} />{/if}

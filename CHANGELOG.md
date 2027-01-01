@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 0.11.0 — ensinar quem é quem, "Não sei" e busca que não trava
+
+- **Pessoas → Juntar**: clique em todas que são a mesma pessoa e junte de uma vez. A IA aprende esses rostos (de lado,
+  com o celular na frente), e fotos novas parecidas já entram na pessoa certa.
+- **São a mesma?**: o app mostra lado a lado as pessoas que podem ser a mesma. Nunca junta sozinho; dá para voltar atrás.
+- **Quem é?** na barra de seleção: diga quem está na foto, mesmo que a IA não tenha achado o rosto. Na tela da pessoa,
+  **Não é** e **É outra** corrigem quando ela confundiu.
+- **Não sei (?)** em Revisar, para pessoas e itens: guarda em **Em dúvida**, onde a foto aparece grande, com zoom, ao
+  lado de outros rostos da pessoa e das fotos da mesma hora. Só o que você decide ensina a IA.
+- **Busca**: a tela de resultados roubava o cursor da caixa, e o que você digitava não chegava nela. Corrigido. Agora a
+  busca acompanha a escrita, e apagar tudo volta para o Explorar.
+- **Busca mais rápida**: cada busca já feita fica guardada, as sugestões do Explorar ficam prontas, e a leitura das fotos
+  dá passagem enquanto você procura.
+- O que a IA já leu continua guardado nas atualizações (banco v18): nada é lido de novo.
+
 ## 0.10.1 — fotos primeiro, vídeos por último
 
 - A fila agora termina **todas as fotos** (leitura, miniaturas, IA, rostos e texto) e só então passa para os vídeos,

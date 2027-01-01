@@ -24,6 +24,7 @@ import string
 import threading
 import time
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -106,6 +107,12 @@ AJUSTE_BUSCA = {
     "frases_pt": ["{}", "uma foto de {}"],    # para o que o dicionário não sabe traduzir
     "traduzir": True,
 }
+
+
+# As sugestões da tela Explorar (iguais às de Explorar.svelte): a IA já deixa prontas, para abrirem na hora.
+SUGESTOES = ["praia", "festa de aniversário com bolo", "cachorro", "gato", "pôr do sol", "prato de comida", "árvore de natal",
+             "carro", "montanha", "neve", "bebê", "selfie", "documento de papel", "captura de tela de celular", "flores",
+             "cidade à noite"]
 
 
 def ajuste_busca(config: dict) -> dict:
@@ -426,6 +433,29 @@ class Textual:
 
 # ============================================================================ ler as fotos (tarefa do motor)
 
+_na_frente = 0                     # buscas acontecendo agora
+_trava_frente = threading.Lock()
+
+
+@contextmanager
+def na_frente():
+    """Enquanto você espera uma busca, a leitura das fotos (que usa o processador inteiro) dá passagem."""
+    global _na_frente
+    with _trava_frente:
+        _na_frente += 1
+    try:
+        yield
+    finally:
+        with _trava_frente:
+            _na_frente -= 1
+
+
+def dar_passagem(parar=None, maximo: float = 60.0) -> None:
+    fim = time.time() + maximo
+    while _na_frente and time.time() < fim and not (parar is not None and parar.is_set()):
+        time.sleep(0.05)
+
+
 def pendentes(con, modelo: dict = CLIP, limite: int = LOTE) -> list:
     return con.execute(
         """SELECT m.id, m.hash FROM midias m LEFT JOIN ia_vetores v ON v.midia_id = m.id AND v.modelo = ?
@@ -462,6 +492,7 @@ def ler_fotos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=N
             break
         linhas = []
         for r in lote:
+            dar_passagem(parar)
             if parar is not None and parar.is_set():
                 break
             try:
@@ -550,6 +581,14 @@ class Buscador:
         self.usado = 0.0
         self.cache: dict[str, list[int]] = {}
         self.vetores: dict = {}
+        # Guardar e ler do banco o que a IA já entendeu (o servidor liga): buscar de novo, mesmo depois de fechar
+        # ou atualizar o app, não abre o modelo de texto (1 GB: é ele que demora).
+        self.ler = lambda frase: None
+        self.guardar = lambda frase, vetor: None
+
+    def preparar(self, config: dict) -> None:
+        """Abre o modelo de texto antes da hora (quando você clica na caixa de busca)."""
+        self.vetor_texto(config, "foto")
 
     def vetor_texto(self, config: dict, texto: str):
         with self.trava:
@@ -568,8 +607,13 @@ class Buscador:
         with self.trava:
             if chave in self.vetores:
                 return self.vetores[chave]
+        guardada = json.dumps([texto, *frases], ensure_ascii=False)
+        v = self.ler(guardada)
+        if v is not None:
+            return v
         v = np.mean([self.vetor_texto(config, f.replace("{}", texto)) for f in frases], axis=0)
         v = _normalizar(v)
+        self.guardar(guardada, v)
         with self.trava:
             if len(self.vetores) > 50:
                 self.vetores.pop(next(iter(self.vetores)))

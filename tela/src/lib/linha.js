@@ -772,7 +772,8 @@ export function criarLinha(op) {
     ids: () => [...sel],
     temSelecao: () => sel.size > 0,
     aoMudarSelecao: (f) => ouvintesSelecao.push(f),
-    focar: () => rolagem && rolagem.focus({ preventScroll: true }),
+    // Nunca tira o cursor de quem está escrevendo (a caixa de busca continuava na tela, mas as teclas não chegavam nela).
+    focar: () => rolagem && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "") && rolagem.focus({ preventScroll: true }),
     vazia: () => meses.length === 0,
     // para testes e diagnóstico
     _estado: () => ({ meses: meses.length, carregados: meses.filter(m => m.itens).length, alturaTotal,

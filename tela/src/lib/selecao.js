@@ -23,6 +23,10 @@ export function comSelecao(nome) {
     case "item": app.dialogo = { tipo: "item", ids, aoTerminar: limpar }; return;
     case "item-sim": return responderItem(ids, true);
     case "item-nao": return responderItem(ids, false);
+    case "item-talvez": return responderItem(ids, null);
+    case "pessoa": app.dialogo = { tipo: "pessoa", ids, aoTerminar: limpar }; return;
+    case "pessoa-outra": app.dialogo = { tipo: "pessoa", ids, tirarDe: +app.rota.id, aoTerminar: limpar }; return;
+    case "pessoa-nao": return naoEhPessoa(ids);
     case "data": app.dialogo = { tipo: "data", ids, aoTerminar: limpar }; return;
     case "remover-marcador": return removerDoMarcador(ids);
     case "trancar": return moverParaTrancada(ids, limpar);
@@ -39,10 +43,21 @@ export function comSelecao(nome) {
 async function responderItem(ids, sim) {
   const rota = `/api/itens/${app.rota.id}/responder`;
   try {
-    await post(rota, { ids, sim });
+    await post(rota, sim === null ? { ids, talvez: true } : { ids, sim });
     limpar(); dadosMudaram();
-    avisar(sim ? `Confirmado (${ids.length})` : `Não é (${ids.length}): o app vai evitar parecidas`, {
+    avisar(sim === null ? `Guardado em “Em dúvida” (${ids.length})` : sim ? `Confirmado (${ids.length})` : `Não é (${ids.length}): o app vai evitar parecidas`, {
       rotulo: "Desfazer", acao: async () => { await post(rota, { ids, sim: null }); dadosMudaram(); },
+    });
+  } catch (e) { avisar(e.message); }
+}
+
+async function naoEhPessoa(ids) {
+  const rota = `/api/pessoas/${app.rota.id}/fotos`;
+  try {
+    await post(rota, { ids, sim: false });
+    limpar(); dadosMudaram();
+    avisar(`Não é (${ids.length}): a IA não põe mais esses rostos aqui`, {
+      rotulo: "Desfazer", acao: async () => { await post(rota, { ids, sim: true }); dadosMudaram(); },
     });
   } catch (e) { avisar(e.message); }
 }

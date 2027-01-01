@@ -309,6 +309,7 @@ def ler_textos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=
             break
         gravar = []
         for r in lote:
+            ia.dar_passagem(parar)
             if parar is not None and parar.is_set():
                 break
             try:

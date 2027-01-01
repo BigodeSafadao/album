@@ -29,8 +29,15 @@
     {#if tela === "item"}
       <button class="btn sec com-icone" title="É este item: vira exemplo" onclick={() => comSelecao("item-sim")}><Icone nome="check" tamanho={20} />É</button>
       <button class="btn sec com-icone" title="Não é este item: sai daqui e ensina o app" onclick={() => comSelecao("item-nao")}><Icone nome="fechar" tamanho={20} />Não é</button>
+      <button class="icone" title="Não sei: guardar em “Em dúvida” para olhar com calma" onclick={() => comSelecao("item-talvez")}><Icone nome="ajuda" /></button>
     {:else}
       <button class="icone" title="Ensinar item (ex.: Minha moto): o app procura as outras fotos dele" onclick={() => comSelecao("item")}><Icone nome="ia" /></button>
+    {/if}
+    {#if tela === "pessoa"}
+      <button class="btn sec com-icone" title="Não é esta pessoa: sai daqui e ensina a IA" onclick={() => comSelecao("pessoa-nao")}><Icone nome="fechar" tamanho={20} />Não é</button>
+      <button class="btn sec com-icone" title="É outra pessoa: escolher quem" onclick={() => comSelecao("pessoa-outra")}><Icone nome="pessoa" tamanho={20} />É outra</button>
+    {:else}
+      <button class="icone" title="Quem é? Dizer quem está nestas fotos" onclick={() => comSelecao("pessoa")}><Icone nome="pessoa" /></button>
     {/if}
     <button class="icone" title="Corrigir a data" onclick={() => comSelecao("data")}><Icone nome="calendario" /></button>
     <button class="icone" title="Apresentação de slides com as selecionadas" onclick={() => comSelecao("slides")}><Icone nome="slides" /></button>

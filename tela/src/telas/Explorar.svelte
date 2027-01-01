@@ -3,18 +3,21 @@
   import { onDestroy } from "svelte";
   import FileiraPessoas from "../componentes/FileiraPessoas.svelte";
   import Icone from "../componentes/Icone.svelte";
+  import RevisarPares from "../componentes/RevisarPares.svelte";
   import { api, miniatura } from "../lib/api.js";
   import { comPrevia } from "../lib/cache.js";
   import { app, ir } from "../lib/estado.svelte.js";
   import { criarLista } from "../lib/lista.js";
   import { duracao, numero } from "../lib/util.js";
 
+  let pares = $state(0), conferindo = $state(false);
   let status = $state(null), pessoas = $state([]), itens = $state([]);
   const carregarPessoas = () => comPrevia("/api/pessoas", (r) => (pessoas = r.pessoas.slice(0, 40)), api).catch(() => {});
   $effect(() => {
     app.versaoDados;
     api("/api/ia").then((r) => (status = r)).catch(() => {});
     carregarPessoas();
+    api("/api/pessoas/parecidas?n=0").then((r) => (pares = r.total + r.talvez)).catch(() => {});
     api("/api/itens").then((r) => (itens = r.itens)).catch(() => {});
   });
 
@@ -69,6 +72,7 @@
   {:else if status}
     {#if pessoas.length}
       <div style="display:flex;align-items:center;margin-top:12px"><h2 style="margin:0">Pessoas</h2><span style="flex:1"></span>
+        {#if pares}<button class="btn" style="margin-right:8px" onclick={() => (conferindo = true)}>São a mesma? {numero(pares)}</button>{/if}
         <a class="btn sec" href="#/pessoas">Ver todas</a></div>
       <FileiraPessoas {pessoas} aoMudar={carregarPessoas} />
     {/if}
@@ -78,7 +82,7 @@
         {#each itens as i (i.id)}
           <a class="cartao-item" href="#/item/{i.id}">
             <span class="capa-item">{#if i.capa}<img src={miniatura(i.capa)} alt="" loading="lazy" />{:else}<Icone nome="ia" tamanho={32} />{/if}</span>
-            <b>{i.nome}</b><small>{numero(i.fotos)} {i.fotos === 1 ? "foto" : "fotos"}{i.duvidas ? ` · ${numero(i.duvidas)} para revisar` : ""}</small>
+            <b>{i.nome}</b><small>{numero(i.fotos)} {i.fotos === 1 ? "foto" : "fotos"}{i.duvidas ? ` · ${numero(i.duvidas)} para revisar` : ""}{i.talvez ? ` · ${numero(i.talvez)} em dúvida` : ""}</small>
           </a>
         {/each}
       </div>
@@ -120,3 +124,4 @@
   </div>
   {#if mais}<div use:vigiarFim class="fim-descobrir">{soltas.length ? "Carregando mais…" : ""}</div>{/if}
 </div>
+{#if conferindo}<RevisarPares aoFechar={() => (conferindo = false)} />{/if}

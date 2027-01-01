@@ -10,9 +10,9 @@
 
   let { id } = $props();
   let p = $state(null), nome = $state(""), juntando = $state(false), outras = $state([]), filtro = $state("");
-  let duvidas = $state(0), revisando = $state(false);
+  let duvidas = $state(0), talvez = $state(0), revisando = $state(false), calma = $state(false);
   async function carregar() {
-    try { p = await api(`/api/pessoas/${id}`); nome = p.nome || ""; duvidas = (await api(`/api/pessoas/${id}/duvidas?n=1`)).total; }
+    try { p = await api(`/api/pessoas/${id}`); nome = p.nome || ""; const d = await api(`/api/pessoas/${id}/duvidas?n=1`); duvidas = d.total; talvez = d.talvez; }
     catch (e) { avisar(e.message); ir("pessoas"); }
   }
   $effect(() => { id; app.versaoDados; carregar(); });
@@ -64,7 +64,8 @@
            onblur={() => salvarNome()} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { nome = p.nome || ""; e.currentTarget.blur(); } }} />
     <span class="sub">{numero(p.fotos)} {p.fotos === 1 ? "foto" : "fotos"}{p.oculta ? " · removida da lista" : ""}</span>
     <span class="espaco"></span>
-    {#if duvidas}<button class="btn sec" title="Rostos parecidos que a IA não teve certeza" onclick={() => (revisando = true)}><Icone nome="ajuda" tamanho={20} />Revisar {numero(duvidas)}</button>{/if}
+    {#if duvidas}<button class="btn sec" title="Rostos parecidos que a IA não teve certeza" onclick={() => { calma = false; revisando = true; }}><Icone nome="ajuda" tamanho={20} />Revisar {numero(duvidas)}</button>{/if}
+    {#if talvez}<button class="btn sec" title="Os que você marcou com “?”" onclick={() => { calma = true; revisando = true; }}>Em dúvida {numero(talvez)}</button>{/if}
     <button class="btn" onclick={() => apresentar({ fonte: "pessoa:" + id, titulo: titulo(), chave: "pessoa:" + id })}><Icone nome="slides" tamanho={20} />Assistir</button>
     <button class="btn sec" onclick={() => criarVideo({ fonte: "pessoa:" + id, chave: "pessoa:" + id, titulo: titulo() })}><Icone nome="filme" tamanho={20} />Criar vídeo</button>
     <button class="icone" title="Juntar com outra pessoa (a IA separou a mesma pessoa em duas)" onclick={abrirJuntar}><Icone nome="pessoa" /></button>
@@ -76,7 +77,7 @@
          vazioTexto="As fotos desta pessoa foram para a lixeira ou para a pasta trancada." />
 {/key}
 
-{#if revisando}<Revisar base={"/api/pessoas/" + id} rosto pergunta={`É ${p.nome || "esta pessoa"}?`} aoFechar={() => (revisando = false)} />{/if}
+{#if revisando}<Revisar {calma} base={"/api/pessoas/" + id} rosto pergunta={`É ${p.nome || "esta pessoa"}?`} aoFechar={() => (revisando = false)} />{/if}
 {#if juntando}
   <div class="modal-fundo" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) juntando = false; }}>
     <div class="modal" style="width:min(620px,94vw)" role="dialog" aria-modal="true">

@@ -8,7 +8,7 @@
   import { numero } from "../lib/util.js";
 
   let { id } = $props();
-  let it = $state(null), nome = $state(""), revisando = $state(false);
+  let it = $state(null), nome = $state(""), revisando = $state(false), calma = $state(false);
   async function carregar() {
     try { it = await api(`/api/itens/${id}`); nome = it.nome; }
     catch (e) { avisar(e.message); ir("explorar"); }
@@ -36,7 +36,8 @@
            onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { nome = it.nome; e.currentTarget.blur(); } }} />
     <span class="sub" title={recado}>{recado || `${numero(it.confirmadas)} suas · ${numero(it.automaticas)} do app`}</span>
     <span class="espaco"></span>
-    {#if it.duvidas}<button class="btn" onclick={() => (revisando = true)}><Icone nome="ajuda" tamanho={20} />Revisar {numero(it.duvidas)}</button>{/if}
+    {#if it.duvidas}<button class="btn" onclick={() => { calma = false; revisando = true; }}><Icone nome="ajuda" tamanho={20} />Revisar {numero(it.duvidas)}</button>{/if}
+    {#if it.talvez}<button class="btn sec" title="As que você marcou com “?”" onclick={() => { calma = true; revisando = true; }}>Em dúvida {numero(it.talvez)}</button>{/if}
     <button class="icone" title="Assistir" onclick={() => apresentar({ fonte: "item:" + id, titulo: it.nome, chave: "item:" + id })}><Icone nome="slides" /></button>
     <button class="icone" title="Criar vídeo" onclick={() => criarVideo({ fonte: "item:" + id, chave: "item:" + id, titulo: it.nome })}><Icone nome="filme" /></button>
     <button class="icone" title="Apagar o item (as fotos ficam)" onclick={apagar}><Icone nome="excluirSempre" /></button>
@@ -47,4 +48,4 @@
          tituloGrupo="Confirmadas primeiro, depois as que o app achou" rotuloGrupo="Apareceu uma errada? Selecione e clique em “Não é”"
          vazioTitulo="Nenhuma foto ainda" vazioTexto="Selecione fotos do item em Fotos e use “Ensinar item”." />
 {/key}
-{#if revisando}<Revisar base={"/api/itens/" + id} pergunta={`É ${it.nome}?`} aoFechar={() => (revisando = false)} />{/if}
+{#if revisando}<Revisar {calma} base={"/api/itens/" + id} pergunta={`É ${it.nome}?`} aoFechar={() => (revisando = false)} />{/if}
