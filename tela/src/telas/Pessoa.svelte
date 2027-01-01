@@ -2,15 +2,18 @@
   // Uma pessoa: as fotos em que ela aparece. Nome, juntar com outra (quando a IA separou a mesma pessoa em duas),
   // esconder, assistir e criar vídeo.
   import Grade from "../componentes/Grade.svelte";
+  import LinhaPessoa from "../componentes/LinhaPessoa.svelte";
   import Icone from "../componentes/Icone.svelte";
   import Revisar from "../componentes/Revisar.svelte";
   import { api, patch, post } from "../lib/api.js";
   import { app, apresentar, avisar, criarVideo, dadosMudaram, ir } from "../lib/estado.svelte.js";
-  import { numero } from "../lib/util.js";
+  import { numero, Prefs } from "../lib/util.js";
 
   let { id } = $props();
   let p = $state(null), nome = $state(""), juntando = $state(false), outras = $state([]), filtro = $state("");
   let duvidas = $state(0), talvez = $state(0), revisando = $state(false), calma = $state(false);
+  let vista = $state(Prefs.ler("pessoa.vista", "fotos"));
+  const ver = (v) => { vista = v; Prefs.gravar("pessoa.vista", v); };
   async function carregar() {
     try { p = await api(`/api/pessoas/${id}`); nome = p.nome || ""; const d = await api(`/api/pessoas/${id}/duvidas?n=1`); duvidas = d.total; talvez = d.talvez; }
     catch (e) { avisar(e.message); ir("pessoas"); }
@@ -72,9 +75,15 @@
     <button class="icone" title={p.oculta ? "Voltar para a lista de Pessoas" : "Remover da lista de Pessoas (não conheço)"} onclick={esconder}><Icone nome={p.oculta ? "olho" : "olhoFechado"} /></button>
   {/if}
 </div>
+<div class="abas abas-pessoa">
+  <button class:ativa={vista === "fotos"} onclick={() => ver("fotos")}>Fotos</button>
+  <button class:ativa={vista === "linha"} onclick={() => ver("linha")}>Linha do tempo</button>
+</div>
 {#key id}
-  <Grade fonte={"pessoa:" + id} topo={64} ativa={!app.escolhendo && !juntando && !revisando} vazioTitulo="Nenhuma foto"
+  {#if vista === "linha"}<LinhaPessoa {id} nome={p && p.nome} />{:else}
+  <Grade fonte={"pessoa:" + id} topo={112} ativa={!app.escolhendo && !juntando && !revisando} vazioTitulo="Nenhuma foto"
          vazioTexto="As fotos desta pessoa foram para a lixeira ou para a pasta trancada." />
+  {/if}
 {/key}
 
 {#if revisando}<Revisar {calma} base={"/api/pessoas/" + id} rosto pergunta={`É ${p.nome || "esta pessoa"}?`} aoFechar={() => (revisando = false)} />{/if}
@@ -95,3 +104,7 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .abas-pessoa { position: absolute; top: 64px; left: 0; right: 0; padding-top: 2px; }
+</style>

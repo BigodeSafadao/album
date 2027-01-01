@@ -376,36 +376,45 @@ def _baixar_arquivo(modelo: dict, base: Path, nome: str, info: dict, estado: Dow
 
 # ============================================================================ rodar o modelo
 
-def provedores() -> list[str]:
+def _sessao(arquivo: Path, usar_placa: bool = True, fios: int | None = None, formas: list[tuple] | None = None):
+    """formas: tamanhos de entrada que o app usa. Com elas a placa é medida contra o processador (placa.py); sem elas, processador."""
     import onnxruntime as ort
-    disponiveis = ort.get_available_providers()
-    return [p for p in ("DmlExecutionProvider", "CPUExecutionProvider") if p in disponiveis]
-
-
-def _sessao(arquivo: Path, usar_placa: bool = True, fios: int | None = None):
-    import onnxruntime as ort
-    opcoes = ort.SessionOptions()
-    opcoes.log_severity_level = 3
-    opcoes.intra_op_num_threads = fios if fios is not None else DESEMPENHO.fios()       # o modo de desempenho manda
-    lista = provedores() if usar_placa else ["CPUExecutionProvider"]
-    if "DmlExecutionProvider" in lista:
-        opcoes.enable_mem_pattern = False             # exigido pelo DirectML
-        opcoes.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    DESEMPENHO.abrindo_modelo(30)
+    from galeria import placa
     try:
-        return ort.InferenceSession(str(arquivo), sess_options=opcoes, providers=lista)
-    except Exception:  # noqa: BLE001
-        if lista == ["CPUExecutionProvider"]:
-            raise
-        log.warning("A placa de vídeo não abriu o modelo %s; usando o processador.", arquivo.name)
-        return ort.InferenceSession(str(arquivo), sess_options=ort.SessionOptions(),
-                                    providers=["CPUExecutionProvider"])
+        if usar_placa and formas and placa.PLACA.existe():
+            return placa.Sessao(Path(arquivo), formas, fios)
+        opcoes = ort.SessionOptions()
+        opcoes.log_severity_level = 3
+        opcoes.intra_op_num_threads = fios if fios is not None else DESEMPENHO.fios()       # o modo de desempenho manda
+        DESEMPENHO.abrindo_modelo(30)
+        return ort.InferenceSession(str(arquivo), sess_options=opcoes, providers=["CPUExecutionProvider"])
     finally:
         DESEMPENHO.carencia_ate = time.time() + 6
 
 
 def nome_provedor(sessao) -> str:
     return "placa de vídeo (DirectML)" if "DmlExecutionProvider" in sessao.get_providers() else "processador"
+
+
+def modelos_da_placa(config: dict) -> list[tuple[str, Path, list[tuple]]]:
+    """(nome para você ler, arquivo, tamanhos) dos modelos já baixados que podem ir para a placa."""
+    saida = []
+    for nome, modelo in (("Entender as fotos", CLIP), ("Entender melhor (modelo grande)", CLIP2)):
+        base = pasta_do_modelo(config, modelo)
+        if modelo_pronto(config, modelo) and (modelo is CLIP or reforco_ligado(config)):
+            t = json.loads((base / "visual" / "preprocess_cfg.json").read_text(encoding="utf-8")).get("size") or 224
+            h, w = (t, t) if isinstance(t, int) else t
+            saida.append((nome, base / "visual" / "model.onnx", [(1, 3, h, w)]))
+    if config.get("ia_rostos", True) is not False and modelo_pronto(config, ROSTOS):
+        from galeria import rostos
+        base = pasta_do_modelo(config, ROSTOS)
+        saida += [("Achar rostos", base / "detection" / "model.onnx", rostos.FORMAS_DETECTOR),
+                  ("Reconhecer pessoas", base / "recognition" / "model.onnx", rostos.FORMAS_RECONHECEDOR)]
+    if texto_ligado(config) and texto_pronto(config):
+        from galeria import texto
+        saida += [("Achar texto", pasta_do_modelo(config, TEXTO_DET) / "inference.onnx", texto.FORMAS_DETECTOR),
+                  ("Ler texto", pasta_do_modelo(config, TEXTO_REC) / "inference.onnx", texto.FORMAS_LEITOR)]
+    return saida
 
 
 def _normalizar(v):
@@ -427,7 +436,7 @@ class Visual:
         self.desvio = cfg.get("std", [0.5, 0.5, 0.5])
         self.modo = cfg.get("resize_mode", "squash")
         self.arquivo = base / "visual" / "model.onnx"
-        self.sessao = _sessao(self.arquivo, usar_placa)
+        self.sessao = _sessao(self.arquivo, usar_placa, formas=[(1, 3, self.tamanho[0], self.tamanho[1])])
         self.entrada = self.sessao.get_inputs()[0].name
 
     def preparar(self, imagem):
@@ -448,16 +457,7 @@ class Visual:
         return a.transpose(2, 0, 1)[None]
 
     def vetor(self, imagem):
-        entrada = {self.entrada: self.preparar(imagem)}
-        try:
-            saida = self.sessao.run(None, entrada)[0]
-        except Exception:  # noqa: BLE001 (placa de vídeo falhou: segue no processador, sem parar a leitura)
-            if "DmlExecutionProvider" not in self.sessao.get_providers():
-                raise
-            log.warning("IA: a placa de vídeo falhou com uma foto; seguindo no processador.")
-            self.sessao = _sessao(self.arquivo, usar_placa=False)
-            saida = self.sessao.run(None, entrada)[0]
-        return _normalizar(saida[0])
+        return _normalizar(self.sessao.run(None, {self.entrada: self.preparar(imagem)})[0][0])
 
 
 _PONTUACAO = str.maketrans("", "", string.punctuation)

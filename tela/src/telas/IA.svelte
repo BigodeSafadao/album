@@ -151,7 +151,7 @@
       <label class="linha-ia" style="margin-top:14px">
         <input type="checkbox" checked={s.placa} onchange={(e) => mudar({ placa: e.currentTarget.checked })} />
         <div>Usar a placa de vídeo <span class="meta">({s.onde ? "agora: " + s.onde : "—"})</span>
-          <div class="meta">Bem mais rápido. Se der problema, desmarque: usa o processador.</div></div>
+          <div class="meta">O app testa cada IA e só usa a placa onde ela ganha e acerta. Veja em <a href="#/desempenho">Desempenho</a>.</div></div>
       </label>
     </div>
     <CartaoAprimorar />

@@ -240,6 +240,10 @@ class Desempenho:
                     self._pausado = False
         self.decidir()
 
+    def pesado(self) -> bool:
+        """Jogo ou programa pesado aberto agora (mesmo que você tenha escolhido continuar)."""
+        return self._pausado
+
     def abrindo_modelo(self, segundos: float) -> None:
         self.carencia_ate = max(self.carencia_ate, time.time() + segundos)
 

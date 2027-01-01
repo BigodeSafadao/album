@@ -85,8 +85,9 @@ def _valor_yaml(v: str) -> str:
 
 # ============================================================================ achar as linhas
 
-def _rodar(obj, entrada: dict):
-    return obj.sessao.run(None, entrada)
+# Tamanhos comuns: a placa se prepara de novo a cada tamanho diferente, então a medida precisa passar por vários.
+FORMAS_DETECTOR = [(1, 3, 1280, 960), (1, 3, 704, 1280), (1, 3, 1280, 576), (1, 3, 512, 512)]
+FORMAS_LEITOR = [(6, 3, 48, 320), (3, 3, 48, 512), (5, 3, 48, 768), (2, 3, 48, 1200)]
 
 
 def _manchas(mapa: np.ndarray, limiar: float):
@@ -146,9 +147,9 @@ def _manchas(mapa: np.ndarray, limiar: float):
 class Detector:
     """DB (PP-OCRv5 det): foto -> caixas das linhas de texto [(x0, y0, x1, y1, nota)] em pixels da foto."""
 
-    def __init__(self, arquivo: Path):
+    def __init__(self, arquivo: Path, usar_placa: bool = False):
         self.arquivo = arquivo
-        self.sessao = ia._sessao(arquivo, usar_placa=False)
+        self.sessao = ia._sessao(arquivo, usar_placa, formas=FORMAS_DETECTOR)
         self.entrada = self.sessao.get_inputs()[0].name
 
     def detectar(self, imagem) -> list[tuple]:
@@ -160,7 +161,7 @@ class Detector:
         nh = max(32, int(round(h * escala / 32)) * 32)
         arr = np.asarray(img.resize((nw, nh), Image.Resampling.BILINEAR), dtype=np.float32)[:, :, ::-1] / 255.0
         blob = ((arr - _MEDIA) / _DESVIO).transpose(2, 0, 1)[None].astype(np.float32)
-        mapa = np.asarray(_rodar(self, {self.entrada: blob})[0], dtype=np.float32).reshape(nh, nw)
+        mapa = np.asarray(self.sessao.run(None, {self.entrada: blob})[0], dtype=np.float32).reshape(nh, nw)
         fx, fy = w / nw, h / nh
         caixas = []
         for x0, y0, x1, y1, nota in _manchas(mapa, LIMIAR_MAPA):
@@ -179,9 +180,9 @@ class Detector:
 class Leitor:
     """PP-OCRv5 rec (latin): recorte de uma linha -> (texto, confiança)."""
 
-    def __init__(self, arquivo: Path, dicionario: Path):
+    def __init__(self, arquivo: Path, dicionario: Path, usar_placa: bool = False):
         self.arquivo = arquivo
-        self.sessao = ia._sessao(arquivo, usar_placa=False)
+        self.sessao = ia._sessao(arquivo, usar_placa, formas=FORMAS_LEITOR)
         self.entrada = self.sessao.get_inputs()[0].name
         self.letras = ler_dicionario(dicionario)
 
@@ -215,7 +216,7 @@ class Leitor:
                 nw = max(1, min(largura, int(math.ceil(ALTURA * r.width / max(1, r.height)))))
                 a = np.asarray(r.resize((nw, ALTURA), Image.Resampling.BILINEAR), dtype=np.float32)[:, :, ::-1]
                 lote[j, :, :, :nw] = ((a / 255.0 - 0.5) / 0.5).transpose(2, 0, 1)
-            probs = np.asarray(_rodar(self, {self.entrada: lote})[0], dtype=np.float32)
+            probs = np.asarray(self.sessao.run(None, {self.entrada: lote})[0], dtype=np.float32)
             alfabeto = self._alfabeto(probs.shape[2])
             melhores, notas = probs.argmax(axis=2), probs.max(axis=2)
             for j, i in enumerate(idx):
@@ -253,8 +254,9 @@ class LeitorDeTexto:
     def __init__(self, config: dict):
         det = ia.pasta_do_modelo(config, ia.TEXTO_DET)
         rec = ia.pasta_do_modelo(config, ia.TEXTO_REC)
-        self.detector = Detector(det / "inference.onnx")
-        self.leitor = Leitor(rec / "inference.onnx", rec / "inference.yml")
+        placa = config.get("ia_placa", True) is not False
+        self.detector = Detector(det / "inference.onnx", placa)
+        self.leitor = Leitor(rec / "inference.onnx", rec / "inference.yml", placa)
 
     def ler(self, imagem) -> tuple[str, list]:
         w, h = imagem.size
@@ -311,7 +313,7 @@ def ler_textos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=
     if not pendentes(con, 1):
         return resumo
     leitor = LeitorDeTexto(config)
-    log.info("IA: lendo o texto dentro das fotos (processador).")
+    log.info("IA: lendo o texto dentro das fotos (%s).", ia.nome_provedor(leitor.detector.sessao))
     c = contar(con)
     if progresso is not None:
         progresso.fase, progresso.feitos, progresso.total = "texto", c["feitas"], c["total"]

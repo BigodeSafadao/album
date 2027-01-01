@@ -39,6 +39,19 @@
   quadro = requestAnimationFrame(andar);
   onDestroy(() => { clearTimeout(timer); cancelAnimationFrame(quadro); });
 
+  // v0.19.0: cada IA na placa de vídeo.
+  let placa = $state(null), relogioPlaca;
+  async function lerPlaca() {
+    try { placa = await api("/api/ia/placa"); } catch (e) {}
+    clearTimeout(relogioPlaca);
+    if (placa?.medindo) relogioPlaca = setTimeout(lerPlaca, 2500);
+  }
+  lerPlaca();
+  onDestroy(() => clearTimeout(relogioPlaca));
+  async function ligarPlaca(sim) { try { await patch("/api/ia", { placa: sim }); await lerPlaca(); } catch (e) { avisar(e.message); lerPlaca(); } }
+  async function medirPlaca() { try { placa = await post("/api/ia/placa/medir"); lerPlaca(); } catch (e) { avisar(e.message); } }
+  const vezes = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
   async function agir(p) { try { receber(await p); ler(); } catch (e) { avisar(e.message, { ms: 6000 }); } }
   const mudar = (modo) => agir(patch("/api/desempenho", { modo }));
 
@@ -97,6 +110,29 @@
       </div>
     </div>
     <p class="meta" style="margin:10px 0 0">Também dá para trocar pela barra de cima ou pelo ícone perto do relógio (botão direito). A varinha sempre tem prioridade.</p>
+
+    {#if placa?.existe}
+      <section class="placa-ia">
+        <div class="placa-topo">
+          <div class="jogo-texto"><b>Placa de vídeo nas IAs</b>
+            <small>{placa.placas.join(", ")}. O app testa cada IA e usa a placa só onde ela é mais rápida e dá a mesma resposta.</small></div>
+          <div class="escolha" role="radiogroup" aria-label="Usar a placa de vídeo nas IAs">
+            <button role="radio" aria-checked={!placa.ligada} class:ativa={!placa.ligada} onclick={() => ligarPlaca(false)}>Não usar</button>
+            <button role="radio" aria-checked={placa.ligada} class:ativa={placa.ligada} onclick={() => ligarPlaca(true)}>Usar</button>
+          </div>
+        </div>
+        {#if placa.ligada}
+          <ul class="ias">
+            {#each placa.ias as x (x.nome)}
+              <li class:vale={x.vale}><span>{x.nome}</span>
+                <b>{!x.medida ? (placa.medindo ? "testando…" : "a testar") : x.vale ? `${vezes(x.vezes)}x mais rápida na placa` : `no processador: ${x.motivo}`}</b></li>
+            {/each}
+          </ul>
+          <div class="placa-pe"><button class="btn sec" disabled={placa.medindo} onclick={medirPlaca}><Icone nome="recomecar" tamanho={18} />{placa.medindo ? "Testando…" : "Testar de novo"}</button>
+            <span class="meta">{placa.medindo && s.espera === "jogo" ? "O teste começa quando o jogo fechar." : "Com jogo aberto, as IAs ficam no processador para não tirar desempenho do jogo."}</span></div>
+        {/if}
+      </section>
+    {/if}
 
     <label class="linha-ia" style="margin-top:14px"><input type="checkbox" bind:checked={menos} onchange={() => { Prefs.gravar("animacao.menos", menos); aplicarAnimacao(); }} />
       <div>Menos animações nas telas</div></label>
@@ -192,6 +228,12 @@
   .escolha button { border: 0; background: transparent; color: var(--suave); font: inherit; font-size: 14px; padding: 8px 18px; border-radius: 18px; cursor: pointer; transition: background .2s, color .2s; }
   .escolha button.ativa { background: var(--destaque); color: var(--fundo); font-weight: 600; }
   :global([data-tema="claro"]) .escolha button.ativa { color: #fff; }
+  .placa-ia { max-width: 920px; margin-top: 16px; padding: 16px 20px; border-radius: 16px; background: var(--painel); border: 1px solid var(--borda); }
+  .placa-topo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .ias { list-style: none; margin: 14px 0; padding: 0; }
+  .ias li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--borda); font-size: 14px; }
+  .ias b { font-weight: 400; color: var(--suave); text-align: right; } .ias .vale b { color: var(--ok); font-weight: 600; }
+  .placa-pe { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .agora { display: flex; align-items: center; gap: 10px; margin: 16px 0 4px; }
   .agora b { color: var(--texto); font-weight: 600; }
   .ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--destaque); flex: none; }

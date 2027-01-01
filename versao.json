@@ -1,8 +1,10 @@
 {
-  "versao": "0.18.1",
-  "tag": "v0.18.1",
+  "versao": "0.19.0",
+  "tag": "v0.19.0",
   "data": "2027-01-01",
   "notas": [
-    "Privacidade: régua ajustada. A IA desconfiava de fotos comuns demais."
+    "Legenda: a IA descreve a foto em português, no painel de informações.",
+    "Pessoas: linha do tempo com o rosto, a idade e as fotos de cada ano.",
+    "Placa de vídeo nas IAs, só onde ela é mais rápida e acerta."
   ]
 }

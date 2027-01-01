@@ -2,7 +2,7 @@
   // Visualizador: foto ou vídeo em tela cheia, com zoom, informações, favoritar, lixeira e álbuns.
   import { onDestroy, onMount } from "svelte";
   import Icone from "./Icone.svelte";
-  import { api, miniatura, patch, post } from "../lib/api.js";
+  import { api, apagar, miniatura, patch, post } from "../lib/api.js";
   import { acao, app, avisar, baixarMidias, dadosMudaram, excluirParaSempre, ir as irPara, mostrarNaPasta } from "../lib/estado.svelte.js";
   import { IDX as I } from "../lib/linha.js";
   import { criarPlayer } from "../lib/player.js";
@@ -48,6 +48,28 @@
     } catch (e) { avisar(e.message); }
   }
   let descricao = $state("");
+  // v0.19.0: a legenda que a IA escreve para a foto. Só é pedida com o painel aberto.
+  let frase = $state(null);
+  $effect(() => {
+    const id = infoAberta && tela !== "lixeira" && atual && atual.id;
+    frase = null;
+    if (!id) return;
+    let vale = true;
+    api(`/api/midias/${id}/frase`).then((r) => { if (vale) frase = r; }).catch(() => {});
+    return () => { vale = false; };
+  });
+  function guardarFrase() {
+    if (!det || !frase.texto) return;
+    descricao = frase.texto;
+    salvarDescricao();
+  }
+  async function fraseErrada() {
+    const id = det.id, antes = frase;
+    frase = { ...frase, texto: null, motivo: "negada" };
+    try { await apagar(`/api/midias/${id}/frase`); avisar("Legenda tirada. Você pode escrever a sua."); }
+    catch (e) { frase = antes; avisar(e.message); }
+  }
+  const pedirFrase = async () => { try { frase = await post(`/api/midias/${det.id}/frase`); } catch (e) { avisar(e.message); } };
   let infoAberta = $state(Prefs.ler("info", false));
   let menu = $state(false);
   let calmo = $state(false);
@@ -682,6 +704,19 @@
         <div class="item"><div class="txt sub">Carregando…</div></div>
       {:else}
         {#if tela !== "lixeira"}
+          {#if frase && frase.texto}
+            {#key frase.texto}<div class="legenda-ia">
+              <p>{frase.texto}</p>
+              {#if frase.buscas.length}<div class="chips">{#each frase.buscas as b (b)}<a class="chip" title="Ver outras assim" href="#/busca/{encodeURIComponent(b)}" onclick={() => fechar()}>{b}</a>{/each}</div>{/if}
+              <div class="rodape-ia"><Icone nome="ia" tamanho={16} /><span>Escrita pela IA</span><span class="espaco"></span>
+                {#if (det.descricao || "") !== frase.texto}<button onclick={guardarFrase} title="Vira a descrição da foto, e você pode editar">Guardar</button>{/if}
+                <button onclick={fraseErrada}>Está errada</button></div>
+            </div>{/key}
+          {:else if frase && frase.motivo === "negada"}
+            <div class="item" style="padding-bottom:0"><button class="link-ia" onclick={pedirFrase}><Icone nome="ia" tamanho={16} />Mostrar a legenda da IA de novo</button></div>
+          {:else if frase && frase.motivo === "preparando"}
+            <div class="item sub" style="padding-bottom:0">A IA ainda não leu esta foto. A legenda aparece depois.</div>
+          {/if}
           <div class="item"><div class="txt" style="width:100%">
             <textarea class="descricao" placeholder="Adicionar uma descrição" bind:value={descricao} onblur={salvarDescricao}
                       onkeydown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); } }}></textarea>

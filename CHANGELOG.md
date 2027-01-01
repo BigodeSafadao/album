@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 0.19.0 — legendas, linha do tempo das pessoas e placa de vídeo nas IAs
+
+- **Legenda**: no painel de informações (i), uma frase em português com quem aparece (os nomes que você deu; o seu vira "Você"), o que há na
+  foto, onde e em que cidade. Usa a leitura que a IA já fez, sem baixar nada. Dá para guardar como descrição, dizer que está errada ou clicar
+  no que a IA viu para achar outras fotos. Foto suspeita de ser íntima não ganha legenda.
+- **Linha do tempo** em cada pessoa: o rosto mudando com os anos, a idade (com a data de nascimento), com quem e onde ela apareceu em cada ano, e
+  "Assistir ano por ano" em tela cheia. Fotos com data duvidosa ficam de fora, e as íntimas contam, mas não aparecem.
+- **Placa de vídeo nas IAs** (DirectML, também a integrada): o app testa cada modelo contra o processador e só usa a placa onde ela é mais
+  rápida e dá a mesma resposta. Com jogo aberto, as IAs voltam para o processador. O resultado aparece em Ferramentas → Desempenho.
+
 ## 0.18.1 — régua da privacidade
 
 - A IA só pede para conferir a partir de 65%. Entre 50% e 65% a foto fica de fora do Início sem perguntar.

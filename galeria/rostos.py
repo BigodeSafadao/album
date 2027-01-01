@@ -31,6 +31,8 @@ MENOR_LADO = 28            # rostos menores que isso (em px da prévia) ficam de
 LIMIAR = 0.5               # cosseno >= 0,5 (distância <= 0,5, o padrão do Immich) = mesma pessoa
 MINIMO_ROSTOS = 3          # rostos parecidos para virar uma pessoa nova
 LOTE = 16
+FORMAS_DETECTOR = [(1, 3, TAMANHO_DETECCAO, TAMANHO_DETECCAO)]
+FORMAS_RECONHECEDOR = [(1, 3, 112, 112)]
 ARCFACE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
                     [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float32)
 
@@ -55,24 +57,12 @@ def _nms(caixas: np.ndarray, notas: np.ndarray, limite: float = IOU_NMS) -> list
     return ficam
 
 
-def _rodar(obj, entrada: dict):
-    """Roda o modelo; se a placa de vídeo falhar, troca para o processador e tenta de novo."""
-    try:
-        return obj.sessao.run(None, entrada)
-    except Exception:  # noqa: BLE001
-        if "DmlExecutionProvider" not in obj.sessao.get_providers():
-            raise
-        log.warning("IA (rostos): a placa de vídeo falhou; seguindo no processador.")
-        obj.sessao = ia._sessao(obj.arquivo, usar_placa=False)
-        return obj.sessao.run(None, entrada)
-
-
 class Detector:
     """SCRFD: foto -> [(caixa x1,y1,x2,y2, nota, 5 pontos)] em pixels da foto."""
 
     def __init__(self, arquivo: Path, usar_placa: bool = True):
         self.arquivo = arquivo
-        self.sessao = ia._sessao(arquivo, usar_placa)
+        self.sessao = ia._sessao(arquivo, usar_placa, formas=FORMAS_DETECTOR)
         self.entrada = self.sessao.get_inputs()[0].name
 
     def detectar(self, imagem, nota_minima: float = NOTA_MINIMA):
@@ -85,7 +75,7 @@ class Detector:
         tela = np.zeros((t, t, 3), dtype=np.uint8)            # a foto no canto de cima, o resto preto
         tela[:nh, :nw] = np.asarray(img.resize((nw, nh), Image.Resampling.BILINEAR))
         blob = ((tela.astype(np.float32) - 127.5) / 128.0).transpose(2, 0, 1)[None]
-        saidas = _rodar(self, {self.entrada: blob})
+        saidas = self.sessao.run(None, {self.entrada: blob})
         notas, caixas, pontos = [], [], []
         for nivel, passo in enumerate((8, 16, 32)):
             n = t // passo
@@ -140,12 +130,12 @@ class Reconhecedor:
 
     def __init__(self, arquivo: Path, usar_placa: bool = True):
         self.arquivo = arquivo
-        self.sessao = ia._sessao(arquivo, usar_placa)
+        self.sessao = ia._sessao(arquivo, usar_placa, formas=FORMAS_RECONHECEDOR)
         self.entrada = self.sessao.get_inputs()[0].name
 
     def vetor(self, rosto_112):
         a = (np.asarray(rosto_112, dtype=np.float32) - 127.5) / 127.5
-        saida = _rodar(self, {self.entrada: a.transpose(2, 0, 1)[None]})[0]
+        saida = self.sessao.run(None, {self.entrada: a.transpose(2, 0, 1)[None]})[0]
         return ia._normalizar(np.asarray(saida).reshape(-1))
 
 
@@ -671,7 +661,8 @@ def desfazer_acao(con, acao_id: int) -> int | None:
 
 def juntar(con, destino: int, outra: int, por_voce: bool = True) -> list[int]:
     """A outra vem para o destino e some. Devolve os rostos que vieram (para poder separar de novo)."""
-    con.execute("UPDATE pessoas SET nome = COALESCE(nome, (SELECT nome FROM pessoas WHERE id = ?)) WHERE id = ?", (outra, destino))
+    con.execute("""UPDATE pessoas SET nome = COALESCE(nome, (SELECT nome FROM pessoas WHERE id = ?1)),
+                   nascimento = COALESCE(nascimento, (SELECT nascimento FROM pessoas WHERE id = ?1)) WHERE id = ?2""", (outra, destino))
     ids = [r[0] for r in con.execute("SELECT id FROM rostos WHERE pessoa_id = ?", (outra,))]
     con.execute("UPDATE ia_acoes SET pessoa_id = ? WHERE pessoa_id = ?", (destino, outra))
     # Junção feita por você: esses rostos passam a ser "certos" e o agrupamento não os tira mais daí.

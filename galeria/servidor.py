@@ -41,7 +41,7 @@ from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
-from galeria import rotas_v14, rotas_v15, rotas_v18
+from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -2735,8 +2735,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             c2 = ia.contar(e.con, ia.CLIP2)
             cp, cd = detalhes_mod.contar(e.con), rostos_mod.contar_de_perto(e.con)
         try:
-            lista = ia.provedores()
-            onde = "placa de vídeo (DirectML)" if "DmlExecutionProvider" in lista and config.get("ia_placa", True) \
+            from galeria.placa import PLACA
+            onde = "placa de vídeo" if PLACA.existe() and config.get("ia_placa", True) and any(m["vale"] for m in PLACA.medidas.values()) \
                 else "processador"
         except Exception:  # noqa: BLE001
             onde = None
@@ -2773,7 +2773,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             ia.BUSCADOR.soltar()
         if pedido.placa is not None:
             config["ia_placa"] = pedido.placa
-            ia.BUSCADOR.soltar()
+            if pedido.placa:
+                e.motor.enfileirar("medir_placa", {}, prioridade=3)
         if pedido.ligada is not None:
             config["ia_ligada"] = pedido.ligada
             if not pedido.ligada:
@@ -3770,6 +3771,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     rotas_v14.registrar(app, ferramentas_v14)
     rotas_v15.registrar(app, ferramentas_v14)
     rotas_v18.registrar(app, ferramentas_v14)
+    rotas_v19.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):

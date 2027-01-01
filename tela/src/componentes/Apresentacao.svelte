@@ -13,6 +13,7 @@
   const historias = dados.historias || null;
   let qual = $state(dados.atual || 0);
   function marcarVista(chave) {
+    if (!dados.dia) return;                 // a linha do tempo de uma pessoa não conta como história do dia
     const v = Prefs.ler("historias.vistas", {}), chaves = v.dia === dados.dia ? v.chaves || [] : [];
     Prefs.gravar("historias.vistas", { dia: dados.dia, chaves: [...new Set([...chaves, chave])] });
   }

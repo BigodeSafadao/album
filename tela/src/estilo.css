@@ -1179,3 +1179,11 @@ main[data-sentido="volta"] > .tela { animation-name: tela-volta; }
 .nome-historia span { font-size: 15px; opacity: .88; }
 @keyframes chega-nome { from { opacity: 0; transform: translateX(-16px); } }
 [data-animacao="menos"] .apresentacao.historias, [data-animacao="menos"] .nome-historia { animation: none; }
+/* v0.19.0: a legenda da IA no painel de informações */
+.legenda-ia { margin: 4px 16px 10px; padding: 16px 18px 12px; border-radius: 16px; background: var(--painel2); animation: legenda-chega .4s cubic-bezier(.22,.8,.24,1); }
+@keyframes legenda-chega { from { opacity: 0; transform: translateY(8px); } }
+.legenda-ia p { margin: 0 0 12px; font-size: 18px; line-height: 1.4; }
+.legenda-ia .chips { margin-bottom: 12px; } .legenda-ia .chip { background: var(--hover); text-decoration: none; }
+.rodape-ia { display: flex; align-items: center; gap: 6px; color: var(--suave); font-size: 12.5px; } .rodape-ia .espaco { flex: 1; }
+.rodape-ia button, .link-ia { border: 0; background: none; color: var(--destaque); font: inherit; cursor: pointer; padding: 4px 6px; border-radius: 8px; } .rodape-ia button:hover, .link-ia:hover { background: var(--hover); }
+.link-ia { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin-left: -6px; }

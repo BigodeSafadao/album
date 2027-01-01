@@ -49,7 +49,7 @@ log = logging.getLogger(__name__)
 INTERVALO_MONITOR = 5.0
 ESPERA_VIGIA = 4.0
 REVARRER_A_CADA_HORAS = 6
-TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais", "aprimorar"}
+TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais", "aprimorar", "medir_placa"}
 ESPERA_TELA_CHEIA = 15.0
 # Trabalhos de IA que podem andar lado a lado (só se o teste de desempenho mostrar que compensa neste PC).
 LADO_A_LADO = ("ia_reforco", "ia_partes", "rostos_de_perto", "texto", "aprimorar")
@@ -80,6 +80,8 @@ class Motor:
         config = carregar_config(pastas)
         DESEMPENHO.carregar(pastas.raiz / "desempenho.json", config.get("desempenho"), config.get("com_jogo") == "continuar")
         DESEMPENHO.ignorar_outros = lambda: (self.tarefa_atual or {}).get("tipo") in ("gerar_miniaturas", "preparar_videos")
+        from galeria.placa import PLACA
+        PLACA.carregar(pastas.raiz / "placa.json")
         self.tarefa_atual: dict | None = None
         self.ultimo_erro: str | None = None
         self.unidades: dict[str, UnidadeDetectada] = {}
@@ -172,6 +174,8 @@ class Motor:
         self.enfileirar("quase_iguais", {}, prioridade=-2)
         if carregar_config(self.pastas).get("ia_ligada"):
             self.enfileirar("privacidade", {}, prioridade=0)   # leve (só contas): não espera o jogo fechar
+            self.enfileirar("legendas", {}, prioridade=-1)
+            self.enfileirar("medir_placa", {}, prioridade=-1)
             self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
         self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-5)
         self.enfileirar("preparar_videos", {}, prioridade=-7)
@@ -483,6 +487,21 @@ class Motor:
             self.enfileirar("ia_sugestoes", {}, prioridade=-2)
             self.enfileirar("ia_reforco", {}, prioridade=-3)      # primeiro o que mais melhora a busca e os itens
             self.enfileirar("ia_partes", {}, prioridade=-3)
+        elif tipo == "legendas":
+            # As cenas que a legenda conhece, prontas na memória: abrir as informações de uma foto não espera nada.
+            from galeria import ia, legenda
+            if config.get("ia_ligada") and ia.modelo_pronto(config):
+                legenda.preparar(con, config)
+        elif tipo == "medir_placa":
+            from galeria import ia, placa
+            if config.get("ia_placa", True) is False or not placa.PLACA.existe():
+                return
+            for nome, arquivo, formas in ia.modelos_da_placa(config):
+                if self._parada(pesada=True).is_set() or not placa.PLACA.livre():
+                    raise Interrompido()
+                if placa.PLACA.medida(arquivo) is None:
+                    progresso.fase, progresso.atual = "medindo_placa", nome
+                    placa.PLACA.medir(arquivo, formas)
         elif tipo == "privacidade":
             from galeria import ia, privacidade
             if privacidade.ligada(config) and (not config.get("ia_ligada") or not ia.modelo_pronto(config)):
