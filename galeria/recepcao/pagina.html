@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Enviar para {{nome}}</title>
+<meta name="robots" content="noindex"><style>
+:root{color-scheme:dark light}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#131314;color:#e3e3e3;display:flex;justify-content:center}
+main{width:min(520px,100%);padding:28px 20px 60px}h1{font-size:22px;font-weight:500}p{color:#a8abb0}
+.b{display:block;width:100%;box-sizing:border-box;padding:16px;border:0;border-radius:28px;background:#a8c7fa;color:#062e6f;font:600 17px system-ui;text-align:center;margin:14px 0;cursor:pointer}
+.b[aria-disabled=true]{opacity:.4;pointer-events:none}input[type=password]{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #444;background:#1e1f20;color:inherit;font-size:16px}
+#t{height:8px;border-radius:4px;background:#333;overflow:hidden;margin:16px 0}#t i{display:block;height:100%;width:0;background:#a8c7fa}#l{font-size:14px;color:#f28b82;white-space:pre-line}[hidden]{display:none!important}
+</style></head><body><main><h1>Enviar fotos para {{nome}}</h1>
+<section id="e"><p>Digite a chave deste celular (aparece no PC quando você cria o aparelho).</p><form id="f"><input type="password" id="c" autocomplete="current-password" aria-label="Chave"><button class="b">Entrar</button></form></section>
+<section id="m" hidden><p id="o"></p><label class="b" id="a">Escolher fotos e vídeos<input type="file" id="q" multiple hidden></label>
+<div id="t" hidden><i></i></div><p id="s" aria-live="polite"></p><p>Deixe esta página aberta até terminar. Se a internet cair, escolha as mesmas fotos de novo: continua de onde parou.</p></section><p id="l" role="alert"></p>
+</main><script>
+const $=i=>document.getElementById(i),P=8*1024*1024;let k="";
+const h=location.hash.match(/chave=([\w-]+)/);if(h){history.replaceState(null,"",location.pathname);entrar(h[1])}else{let g="";try{g=localStorage.chave||""}catch(e){}if(g)entrar(g)}
+async function r(u,o={}){const x=await fetch(u,{...o,headers:{Authorization:"Bearer "+k,...(o.headers||{})}});const j=await x.json().catch(()=>({}));if(!x.ok){const e=new Error(j.erro||"Erro "+x.status);e.s=x.status;throw e}return j}
+async function entrar(c){k=c.trim();try{const j=await r("/v1/ola");try{localStorage.chave=k}catch(e){}$("e").hidden=true;$("m").hidden=false;$("o").textContent="Este é o aparelho “"+j.aparelho+"”.";$("l").textContent=""}catch(e){$("l").textContent=e.message;if(e.s===401)try{delete localStorage.chave}catch(x){}}}
+$("f").onsubmit=e=>{e.preventDefault();entrar($("c").value)};
+const dorme=t=>new Promise(x=>setTimeout(x,t)),local=d=>new Date(d-new Date(d).getTimezoneOffset()*6e4).toISOString().slice(0,19);
+async function mandar(f,av){let e;for(let n=0;;n++)try{e=await r("/v1/envios",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:f.name,tamanho:f.size,quando:local(f.lastModified)})});let p=e.recebido;av(p);while(!e.pronto){const z=await r("/v1/envios/"+(e.id)+"?inicio="+p,{method:"PUT",body:f.slice(p,p+P)});p=z.recebido;e.pronto=z.pronto;n=0;av(p)}return e.ja_tinha}catch(x){if(x.s&&x.s!==409||n>=8)throw x;await dorme(1500*(n+1))}}
+$("q").onchange=async()=>{const L=[...$("q").files];if(!L.length)return;$("a").setAttribute("aria-disabled","true");$("t").hidden=false;$("l").textContent="";const T=L.reduce((s,f)=>s+f.size,0);let b=0,ok=0,ja=0,er=[];
+for(const f of L){$("s").textContent=`${ok+ja+er.length+1} de ${L.length} — ${f.name}`;try{(await mandar(f,p=>{$("t").firstChild.style.width=(b+p)/T*100+"%"}))?ja++:ok++}catch(x){er.push(f.name+": "+x.message)}b+=f.size}
+$("t").firstChild.style.width="100%";$("s").textContent=`Pronto: ${ok} enviadas`+(ja?`, ${ja} já estavam lá`:"")+".";$("l").textContent=er.join("\n");$("a").removeAttribute("aria-disabled");$("q").value=""};
+</script></body></html>

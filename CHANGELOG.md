@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## 0.15.0 — aprimorar com IA e base para receber do celular
+
+- **Aprimorar com IA**: botão da varinha na foto aberta (atalho Q). Resolução até 4K, menos granulado e serrilhado, luz e contraste
+  melhores, com "Segure para comparar" e "Salvar cópia". Modelo Real-ESRGAN (BSD, 4,7 MB), que já vem no app. Usa o processador; se
+  houver placa de vídeo, mede os dois e fica com o mais rápido. Nos rostos entra mais da foto original, para não trocar traços.
+- **Em segundo plano**: com a janela fechada, o app aprimora as fotos já lidas, por ordem de chegada, começando pelas menores que 4 mil
+  pixels. Prints e fotos com texto ficam de fora. Usa até 20 GB (dá para mudar em Ferramentas → Inteligência artificial).
+- **Prioridade**: a foto em que você clica para todo o resto. Um minuto depois de terminar, o app volta às outras.
+- **Receber pela internet** (Ferramentas), desligado: porta só de envio com uma chave por celular, página para o navegador do celular,
+  WebDAV (PhotoSync, FolderSync), API para o Atalho do iPhone, e busca em mini servidor próprio, pasta sincronizada ou Nextcloud.
+  A pasta `mini-servidor` tem o servidor pronto para um computador à parte. Detalhes em docs/CELULAR.md.
+
 ## 0.14.0 — mapa e lugares, vídeos até 100%, edição e colagem
 
 - **Mapa e lugares**: as fotos no mapa (OpenStreetMap) e a lista das cidades. A cidade sai de uma lista que vem com o app, sem

@@ -1,11 +1,10 @@
 {
-  "versao": "0.14.0",
-  "tag": "v0.14.0",
+  "versao": "0.15.0",
+  "tag": "v0.15.0",
   "data": "2027-01-01",
   "notas": [
-    "Mapa e lugares: as fotos no mapa, com a cidade (mesmo sem internet) e o bairro ou a rua (com internet, e fica guardado).",
-    "Dá para dizer onde foi: selecione as fotos e escolha a cidade ou clique no mapa.",
-    "Vídeos carregam inteiros, até 100%, com botões de voltar e avançar 10 segundos. A IA espera enquanto você assiste.",
-    "Editar fotos (melhorar, luz, cor, cortar, girar) e fazer colagens, sempre numa cópia."
+    "Aprimorar com IA: abra uma foto e clique na varinha (ou Q). Mais resolução, menos granulado, luz e contraste melhores. A original não muda.",
+    "Com a janela fechada, o app aprimora as outras fotos aos poucos, por ordem de chegada. A foto que você pedir passa na frente.",
+    "Receber pela internet: a base para o celular mandar fotos sem cabo está em Ferramentas, desligada."
   ]
 }

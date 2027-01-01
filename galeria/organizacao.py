@@ -423,7 +423,8 @@ def excluir_para_sempre(con: sqlite3.Connection, ids: list[int], raizes: dict[in
                     (m["hash"], m["nome_original"], json.dumps(apagados_por_midia.get(midia_id, []),
                                                                ensure_ascii=False)))
         con.execute("DELETE FROM midias WHERE id = ?", (midia_id,))
-        for arq in (caminho_miniatura(pasta_miniaturas, m["hash"], "m"),
+        for arq in (pasta_miniaturas.parent / "aprimoradas" / m["hash"][:2] / f"{m['hash']}.jpg",
+                    caminho_miniatura(pasta_miniaturas, m["hash"], "m"),
                     caminho_miniatura(pasta_miniaturas, m["hash"], "p"),
                     caminho_video(pasta_miniaturas, m["hash"]), caminho_previa_video(pasta_miniaturas, m["hash"])):
             try:

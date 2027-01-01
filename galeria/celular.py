@@ -238,13 +238,13 @@ def _nome_livre(pasta: Path, nome: str) -> Path:
 
 
 def importar(con, acesso_celular, aparelho: dict, lista: list[dict], destino_base: str, progresso: Progresso,
-             parar: threading.Event, hash_conhecido) -> list[str]:
+             parar: threading.Event, hash_conhecido, pasta_temp: str = PASTA_TEMP) -> list[str]:
     """Copia, confere e organiza. hash_conhecido(h) -> True se a foto já está no álbum.
     Devolve os caminhos dos arquivos novos (para o app ler na hora)."""
     from galeria.backup import limpar_nome
     from galeria.varredura import calcular_hash
     pasta_celular = Path(destino_base) / limpar_nome(aparelho["nome"], 60)
-    temp = Path(destino_base) / PASTA_TEMP
+    temp = Path(destino_base) / pasta_temp
     if temp.exists():
         shutil.rmtree(temp, ignore_errors=True)          # sobras de uma importação interrompida
     temp.mkdir(parents=True, exist_ok=True)

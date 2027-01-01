@@ -48,7 +48,7 @@ log = logging.getLogger(__name__)
 INTERVALO_MONITOR = 5.0
 ESPERA_VIGIA = 4.0
 REVARRER_A_CADA_HORAS = 6
-TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais"}
+TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais", "aprimorar"}
 ESPERA_TELA_CHEIA = 15.0
 
 
@@ -95,6 +95,9 @@ class Motor:
         self._tela_cheia = (0.0, False)
         self.esperando_tela_cheia = False
         self._assistindo_ate = 0.0           # v0.14.0: vídeo aberto no app = o trabalho pesado espera
+        self._foco_ate = 0.0                 # v0.15.0: você pediu para aprimorar uma foto = o resto espera
+        self.janela_aberta = lambda: True    # o servidor diz se há janela aberta
+        self._sem_janela_desde: float | None = None
         self.acordar_lugares = threading.Event()
         self.lugares_internet: bool | None = None
 
@@ -172,9 +175,23 @@ class Motor:
         """A tela avisa enquanto um vídeo está tocando no app; 20 s sem aviso = parou."""
         self._assistindo_ate = time.time() + 20 if sim else 0.0
 
+    def focar(self, sim: bool) -> None:
+        """Aprimorando a foto em que você clicou: tudo o mais para. Terminou: espera um minuto e volta."""
+        from galeria.aprimorar import ESPERA_DEPOIS
+        self._foco_ate = time.time() + (3600 if sim else ESPERA_DEPOIS)
+
+    def em_segundo_plano(self) -> bool:
+        """A janela do app está fechada há pelo menos 20 s."""
+        if self.janela_aberta():
+            self._sem_janela_desde = None
+            return False
+        if self._sem_janela_desde is None:
+            self._sem_janela_desde = time.time()
+        return time.time() - self._sem_janela_desde >= 20
+
     def tela_cheia(self) -> bool:
         """Consulta a cada 3 s se há um jogo/vídeo em tela cheia na frente (ou um vídeo tocando no app)."""
-        if time.time() < self._assistindo_ate:
+        if time.time() < max(self._assistindo_ate, self._foco_ate):
             return True
         momento, valor = self._tela_cheia
         if time.time() - momento > 3:
@@ -275,6 +292,7 @@ class Motor:
         self.esperando_tela_cheia = True
         self.progresso.fase = "aguardando"
         self.progresso.atual = ("Vídeo tocando no app: o trabalho pesado espera para ele não travar." if time.time() < self._assistindo_ate
+                                else "Aprimorando a foto que você pediu: o resto espera." if time.time() < self._foco_ate
                                 else "Jogo ou vídeo em tela cheia: o trabalho pesado espera para não pesar o PC.")
         self.tarefa_atual = None
         self.parar.wait(ESPERA_TELA_CHEIA)
@@ -450,6 +468,25 @@ class Motor:
                     log.info("Pessoas: a IA juntou sozinha %d repetida(s)", len(feitas))
         elif tipo == "lixeira_automatica":
             self._lixeira_automatica(con, config)
+        elif tipo == "aprimorar":
+            from galeria import aprimorar
+            if config.get("aprimorar_sozinho", True) is False or not self.em_segundo_plano():
+                return
+            parada, motor = self._parada(pesada=True, cede=True), self
+
+            class _SoSemJanela(threading.Event):
+                def is_set(self_inner) -> bool:  # noqa: N805
+                    return parada.is_set() or not motor.em_segundo_plano()
+            raizes = self._raizes_conectadas(con)
+            resumo = aprimorar.em_segundo_plano(
+                con, config, self.pastas.raiz, lambda c, i: geracao.caminho_disponivel(c, i, raizes), list(raizes),
+                self.exiftool_caminho, self.progresso, _SoSemJanela())
+            self._aprimorar_cheio = resumo["cheio"]
+            if resumo["feitas"] or resumo["erros"]:
+                log.info("Aprimorar em segundo plano: %s", resumo)
+            if parada.is_set():
+                raise Interrompido()
+            self._aprimorar_de_novo = time.time() + (600 if self.em_segundo_plano() else 0)
         elif tipo == "gerar_miniaturas":
             padrao = max(1, min(4, nucleos() // 2))
             resumo = geracao.gerar_miniaturas_pendentes(
@@ -598,6 +635,8 @@ class Motor:
                 ultimo_backup = time.time()
                 self._backup_diario()
                 self.enfileirar("lixeira_automatica", {}, prioridade=-3)
+            if self.em_segundo_plano() and time.time() > getattr(self, "_aprimorar_de_novo", 0):
+                self.enfileirar("aprimorar", {}, prioridade=-6.5)   # depois da leitura, antes de converter vídeos
             chegaram, sairam = self.atualizar_unidades()
             if chegaram and self._threads:
                 with self.trava:

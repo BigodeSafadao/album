@@ -36,6 +36,7 @@
   import Atualizacao from "./componentes/Atualizacao.svelte";
   import EscolherMusica from "./componentes/EscolherMusica.svelte";
   import NomesMusicas from "./componentes/NomesMusicas.svelte";
+  import Recepcao from "./telas/Recepcao.svelte";
   import Mapa from "./telas/Mapa.svelte";
   import Lugar from "./telas/Lugar.svelte";
   import DialogoLugar from "./componentes/DialogoLugar.svelte";
@@ -65,7 +66,7 @@
   const TELAS = ["fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas", "unidades",
                  "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
                  "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
-                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao", "mapa", "lugar"];
+                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao", "mapa", "lugar", "recepcao"];
   const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
                    periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas", item: "explorar" };
   let alturaNesteDia = $state(0);   // sem o número: volta para a lista
@@ -211,6 +212,7 @@
     {#if app.rota.tela === "copias"}<section class="tela"><Copias hds={app.rota.caminho === "hds"} /></section>{/if}
     {#if app.rota.tela === "iguais"}<section class="tela"><Iguais /></section>{/if}
     {#if app.rota.tela === "colecao"}<section class="tela">{#key app.rota.caminho}<Colecao nome={app.rota.caminho} />{/key}</section>{/if}
+    {#if app.rota.tela === "recepcao"}<section class="tela"><Recepcao /></section>{/if}
     {#if app.rota.tela === "mapa"}<section class="tela"><Mapa /></section>{/if}
     {#if app.rota.tela === "lugar"}<section class="tela">{#key app.rota.caminho}<Lugar fonte={app.rota.caminho} />{/key}</section>{/if}
     {#if app.rota.tela === "backup"}<section class="tela"><Backup /></section>{/if}

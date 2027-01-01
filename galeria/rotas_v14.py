@@ -319,6 +319,8 @@ def registrar(app, s: SimpleNamespace) -> None:
         no_app = s.garantir_biblioteca(str(raiz), "Criações do Álbum")
         return {"arquivo": str(destino), "nome": destino.name, "pasta": str(destino_pasta), "no_app": no_app}
 
+    s.guardar = guardar
+
     @app.post("/api/midias/{midia_id}/editar")
     def editar(midia_id: int, pedido: PedidoEdicao):
         """Prévia (JPEG) ou a cópia editada, no tamanho original. A foto original não é tocada."""

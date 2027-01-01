@@ -60,6 +60,8 @@
   let todosMarcadores = $state([]);
   // zoom e posição da foto (mexem a cada movimento do mouse: fora do estado reativo)
   let quadro = null, dims = null, encaixe = 1, zoom = 1, offX = 0, offY = 0, originalPedido = false;
+  // v0.15.0: aprimorar com IA. fase: null | "fila" | "trabalhando" | "pronta"; vendo = a aprimorada está na tela
+  let apr = $state({ fase: null, fracao: 0 }), vendoApr = $state(false), comparando = $state(false), aprTimer = null, imgApr = null, dimsOrig = null;
   let arrasto = null, apertou = null, calmoTimer = null, zoomTimer = null, observador = null;
 
   // ------------------------------------------------------------------ abrir / fechar
@@ -76,7 +78,7 @@
   onDestroy(() => {
     window.removeEventListener("popstate", aoVoltar);
     observador && observador.disconnect();
-    clearTimeout(calmoTimer);
+    clearTimeout(calmoTimer); clearTimeout(aprTimer);
     pararContagem();
     if (player) { player.destruir(); player = null; }
   });
@@ -109,6 +111,7 @@
     atual = { id, chave, i };
     const minha = ++vez;
     det = null; menu = false; liveTocando = false;
+    clearTimeout(aprTimer); apr = { fase: null, fracao: 0 }; vendoApr = comparando = false; imgApr = null; dimsOrig = null;
     pararContagem();
     if (player) { player.destruir(); player = null; }
     titulo = grade.rotulo ? grade.rotulo(id) : "";
@@ -145,6 +148,8 @@
     api(`/api/midias/${id}/detalhes`).then((d) => {
       if (minha !== vez) return;
       det = d; descricao = d.descricao || "";
+      if (d.aprimorada) { apr = { fase: "pronta", fracao: 1, ...d.aprimorada }; if (Prefs.ler("aprimorada.sozinha", false)) mostrarAprimorada(true); }
+      else if (d.tipo === "foto") api(`/api/midias/${id}/aprimorar`).then((e) => { if (minha === vez && (e.fase === "fila" || e.fase === "trabalhando")) { apr = e; acompanharApr(id, minha, false); } }).catch(() => {});
     }).catch((e) => { if (minha === vez) avisar(e.message); });
     rostosFoto = [];
     api(`/api/midias/${id}/rostos`).then((r) => { if (minha === vez) rostosFoto = r; }).catch(() => {});
@@ -252,6 +257,67 @@
 
   // ------------------------------------------------------------------ zoom
 
+  // ------------------------------------------------------------------ aprimorar com IA
+
+  async function aprimorar() {
+    if (!det || det.tipo !== "foto" || !quadro) return;
+    menu = false;
+    if (apr.fase === "pronta") return mostrarAprimorada(!vendoApr);
+    if (apr.fase) return;
+    const id = det.id, minha = vez;
+    apr = { fase: "fila", fracao: 0 };
+    try {
+      const e = await post(`/api/midias/${id}/aprimorar`);
+      if (minha !== vez) return;
+      apr = e;
+      if (e.fase === "pronta") mostrarAprimorada(true); else acompanharApr(id, minha, true);
+    } catch (e) { if (minha === vez) apr = { fase: null, fracao: 0 }; avisar(e.message, { ms: 6000 }); }
+  }
+  function acompanharApr(id, minha, mostrar) {
+    clearTimeout(aprTimer);
+    aprTimer = setTimeout(async () => {
+      try {
+        const e = await api(`/api/midias/${id}/aprimorar`);
+        if (minha !== vez) return;
+        if (e.fase === "erro") { apr = { fase: null, fracao: 0 }; avisar(e.erro || "Não deu para aprimorar esta foto.", { ms: 7000 }); return; }
+        if (e.fase === "nada") { apr = { fase: null, fracao: 0 }; return; }
+        apr = e;
+        if (e.fase === "pronta") { mostrarAprimorada(true); return; }
+      } catch (e) {}
+      if (minha === vez) acompanharApr(id, minha, mostrar);
+    }, 400);
+  }
+  function cancelarApr() {
+    clearTimeout(aprTimer);
+    fetch(`/api/midias/${det.id}/aprimorar`, { method: "DELETE" }).catch(() => {});
+    apr = { fase: null, fracao: 0 };
+  }
+  function mostrarAprimorada(sim) {
+    if (!quadro || !det) return;
+    const trocar = (d) => {                 // a aprimorada é maior: o tamanho na tela e o zoom acompanham
+      if (!d) return;
+      dims = d; encaixar(); aplicar();
+    };
+    if (!sim) { vendoApr = false; if (imgApr) imgApr.classList.remove("ok"); if (dimsOrig) trocar(dimsOrig); return; }
+    vendoApr = true;
+    if (!dimsOrig) dimsOrig = dims;
+    const d = { w: apr.largura, h: apr.altura }, minha = vez;
+    if (imgApr) { imgApr.classList.add("ok"); trocar(d); return; }
+    imgApr = new Image(); imgApr.alt = ""; imgApr.className = "cima aprimorada";
+    imgApr.onload = () => { if (minha === vez && vendoApr && imgApr) { imgApr.classList.add("ok"); trocar(d); } };
+    imgApr.onerror = () => { if (minha === vez) { vendoApr = false; imgApr = null; apr = { fase: null, fracao: 0 }; avisar("Não consegui abrir a versão aprimorada."); } };
+    imgApr.src = `/api/midias/${det.id}/aprimorada?v=${det.id}`;
+    quadro.appendChild(imgApr);
+  }
+  function comparar(sim) { comparando = sim; if (imgApr) imgApr.style.visibility = sim ? "hidden" : ""; }
+  async function salvarAprimorada() {
+    try {
+      const r = await post(`/api/midias/${det.id}/aprimorada/salvar`);
+      setTimeout(dadosMudaram, 4000);
+      avisar(`Cópia salva em ${r.pasta}`, { ms: 8000, rotulo: "Abrir pasta", acao: () => post("/api/criacoes/mostrar") });
+    } catch (e) { avisar(e.message, { ms: 7000 }); }
+  }
+
   function encaixar() {
     if (!quadro || !dims) return;
     const aw = area.clientWidth, ah = area.clientHeight;
@@ -276,7 +342,7 @@
       const orig = new Image(); orig.alt = ""; orig.className = "cima";
       orig.onload = () => orig.classList.add("ok");
       orig.src = `/api/midias/${det.id}/original`;
-      quadro.appendChild(orig);
+      if (imgApr) quadro.insertBefore(orig, imgApr); else quadro.appendChild(orig);
     }
   }
 
@@ -453,6 +519,7 @@
     else if (k === "ArrowRight") ir(1);
     else if (k === "ArrowLeft") ir(-1);
     else if (k === "i" || k === "I") alternarInfo();
+    else if ((k === "q" || k === "Q") && !ehVideo) aprimorar();
     else if ((k === "e" || k === "E") && !ehVideo && tela !== "lixeira" && tela !== "trancada") editarFoto();
     else if (k === "+" || k === "=") zoomEm(zoom * 1.6);
     else if (k === "-") zoomEm(zoom / 1.6);
@@ -529,6 +596,9 @@
         <button class="icone perigoso" title="Mandar para a lixeira (Delete)" onclick={lixeira}><Icone nome="lixeira" /></button>
       {/if}
       {#if det && det.tipo === "foto" && tela !== "trancada" && tela !== "lixeira"}
+        <button class="icone" class:ligado={vendoApr} disabled={apr.fase === "fila" || apr.fase === "trabalhando"}
+                title={apr.fase === "pronta" ? (vendoApr ? "Ver a original (Q)" : "Ver a versão aprimorada (Q)") : "Aprimorar com IA: mais nitidez e resolução (Q)"}
+                onclick={aprimorar}><Icone nome="varinha" /></button>
         <button class="icone" title="Editar (E): a original não muda" onclick={editarFoto}><Icone nome="ajustes" /></button>
       {/if}
       {#if det && tela !== "trancada" && tela !== "lixeira"}
@@ -539,6 +609,15 @@
     </div>
     <button class="seta esq" title="Anterior (←)" onclick={() => ir(-1)}><Icone nome="anterior" tamanho={30} /></button>
     <button class="seta dir" title="Próxima (→)" onclick={() => ir(1)}><Icone nome="proxima" tamanho={30} /></button>
+    {#if apr.fase === "fila" || apr.fase === "trabalhando"}
+      <div class="pilula-apr"><span class="giro pequeno"></span><span>{apr.fase === "fila" ? "Preparando a IA…" : apr.fracao < 1 ? `Aprimorando ${Math.floor(apr.fracao * 100)}%` : "Terminando…"}</span>
+        <i style="width:{apr.fracao * 100}%"></i><button onclick={cancelarApr}>Cancelar</button></div>
+    {:else if vendoApr}
+      <div class="pilula-apr pronta"><Icone nome="varinha" tamanho={18} /><span>{comparando ? "Original" : `Aprimorada · ${apr.largura} × ${apr.altura}`}</span>
+        <button onpointerdown={() => comparar(true)} onpointerup={() => comparar(false)} onpointerleave={() => comparar(false)}>Segure para comparar</button>
+        {#if tela !== "trancada"}<button onclick={salvarAprimorada}>Salvar cópia</button>{/if}
+        <button onclick={() => mostrarAprimorada(false)}>Voltar à original</button></div>
+    {/if}
     <div class="zoom-nivel" class:ver={!!nivelZoom}>{nivelZoom}</div>
     {#if contagem}
       <div class="proximo-ep">

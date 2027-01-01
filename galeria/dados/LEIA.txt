@@ -2,3 +2,6 @@ cidades.tsv.gz: nome, estado, país, latitude, longitude.
 - Brasil: as 5.570 cidades, de github.com/kelvins/municipios-brasileiros (licença MIT).
 - Outros países: cidades com 15 mil habitantes ou mais, do GeoNames (geonames.org, licença CC BY 4.0).
 Serve para dizer a cidade de uma foto sem internet.
+aprimorar.onnx: Real-ESRGAN "realesr-general-x4v3" (github.com/xinntao/Real-ESRGAN, Copyright (c) 2021 Xintao Wang, licença BSD
+de 3 cláusulas: uso, cópia e mudança livres, mantendo este aviso e sem garantia). É a média das duas versões oficiais (com e sem
+redução forte de granulado), convertida para ONNX. Serve para o botão "Aprimorar com IA".

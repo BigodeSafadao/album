@@ -1,0 +1,13 @@
+services:
+  album-caixa:
+    build:
+      context: ..
+      dockerfile: mini-servidor/Dockerfile
+    restart: unless-stopped
+    ports:
+      # Só no próprio servidor. Para o Tailscale, troque 127.0.0.1 pelo IP dele na rede Tailscale (100.x.y.z). Não use 0.0.0.0.
+      - "127.0.0.1:8770:8770"
+    volumes:
+      - caixa:/caixa
+volumes:
+  caixa:

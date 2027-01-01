@@ -41,7 +41,7 @@ from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
-from galeria import rotas_v14
+from galeria import rotas_v14, rotas_v15
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -52,7 +52,7 @@ from galeria.unidades import UnidadeDetectada, cadastrar_unidade, detectar_unida
 log = logging.getLogger(__name__)
 
 PASTA_WEB = Path(__file__).parent / "web"
-VERSAO_API = 19
+VERSAO_API = 20
 COOKIE_TRANCADA = "album_trancada"
 # Este pedido veio de quem abriu a pasta trancada com a senha? (vale só durante o pedido)
 DESBLOQUEADO: contextvars.ContextVar[bool] = contextvars.ContextVar("desbloqueado", default=False)
@@ -348,6 +348,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     @asynccontextmanager
     async def ciclo(app: FastAPI):
         app.state.estado = Estado(pastas, detector, iniciar_motor, pasta_backup_extra)
+        app.state.estado.motor.janela_aberta = lambda: app.state.vida["conexoes"] > 0 or not app.state.vida["vista"]
         log.info("%s %s iniciado. Dados em %s", NOME_APP, __version__, pastas.raiz)
         parar_auto = threading.Event()
         if iniciar_motor:
@@ -390,12 +391,18 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                              if celular_estado["progresso"].rodando else None))
         if iniciar_motor:
             app.state.atualizador.iniciar_vigia()
+            try:
+                ferramentas_v14.recepcao().iniciar()       # só faz algo se você tiver ligado
+            except Exception:  # noqa: BLE001
+                log.exception("A recepção do celular não ligou")
         try:
             yield
         finally:
             parar_auto.set()
             app.state.atualizador.parar()
             ferramentas_v14.fechar_videos()
+            ferramentas_v14.fechar_aprimorar()
+            ferramentas_v14.recepcao().encerrar()
             app.state.estado.motor.encerrar()
             app.state.estado.con.close()
 
@@ -1118,6 +1125,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                                     "ON mm.marcador_id = k.id WHERE mm.midia_id = ? ORDER BY k.nome", (midia_id,))
         m["live_video_id"] = live[0]["id"] if live else None
         m["lugar"] = ferramentas_v14.lugar_da_midia(midia_id)
+        m["aprimorada"] = ferramentas_v14.aprimorada_de(m) if m["tipo"] == "foto" else None
         m["pilha"] = pilha
         m["original_disponivel"] = any(a["conectada"] and a["status"] == "ok" for a in arquivos)
         return m
@@ -2615,13 +2623,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         def rodar():
             con = conectar(e.pastas.arquivo_banco)
             try:
-                def conhecido(h: str) -> bool:
-                    return bool(con.execute(
-                        """SELECT 1 FROM midias m WHERE m.hash = ? AND EXISTS (SELECT 1 FROM arquivos a
-                           WHERE a.midia_id = m.id AND a.backup_id IS NULL)
-                           UNION SELECT 1 FROM exclusoes WHERE hash = ?""", (h, h)).fetchone())
                 criados = celular_mod.importar(con, celular_mod.acesso(), ap, pendentes, destino, prog, parar,
-                                               conhecido)
+                                               lambda h: hash_conhecido(con, h))
                 registrar_importados(criados, destino)
                 celular_estado["pendentes"] = []
                 prog.fase = "pronto"
@@ -2641,6 +2644,13 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 con.close()
         threading.Thread(target=rodar, name="celular-importar", daemon=True).start()
         return prog.como_dict()
+
+    def hash_conhecido(con, h: str) -> bool:
+        """Esta foto já está no álbum (ou você a excluiu para sempre)?"""
+        return bool(con.execute(
+            """SELECT 1 FROM midias m WHERE m.hash = ? AND EXISTS (SELECT 1 FROM arquivos a
+               WHERE a.midia_id = m.id AND a.backup_id IS NULL)
+               UNION SELECT 1 FROM exclusoes WHERE hash = ?""", (h, h)).fetchone())
 
     def registrar_importados(criados: list[str], destino: str) -> None:
         """Faz as fotos novas entrarem no álbum na hora (ou cria uma pasta do álbum para o destino)."""
@@ -3750,8 +3760,10 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
 
     ferramentas_v14.__dict__.update(estado=estado, consultar=consultar, buscar_midia=buscar_midia, visiveis=visiveis, escrever=escrever,
                                     original_ou_erro=original_ou_erro, faixas_de=faixas_de, arquivo_do_video=arquivo_do_video,
-                                    garantir_biblioteca=garantir_biblioteca)
+                                    garantir_biblioteca=garantir_biblioteca, raizes=raizes, hash_conhecido=hash_conhecido,
+                                    registrar_importados=registrar_importados, destino_importacao=destino_importacao)
     rotas_v14.registrar(app, ferramentas_v14)
+    rotas_v15.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):

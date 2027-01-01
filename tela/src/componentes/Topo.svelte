@@ -35,7 +35,7 @@
     if (e.pausado) return "Pausado";
     if (p.fase === "parado") return null;
     let t = NOMES.fase[p.fase] || p.fase;
-    if (["processando", "miniaturas", "videos", "relendo", "ia", "rostos", "texto", "detalhes", "de_perto", "reforco", "iguais"].includes(p.fase) && p.total) t += ` — ${Math.floor((p.feitos / p.total) * 100)}%`;
+    if (["processando", "miniaturas", "videos", "relendo", "ia", "rostos", "texto", "detalhes", "de_perto", "reforco", "iguais", "aprimorar"].includes(p.fase) && p.total) t += ` — ${Math.floor((p.feitos / p.total) * 100)}%`;
     const pr = e.previsao;
     if (pr && pr.segundos != null && pr.segundos >= 60 && !pr.parado) t += ` · falta ~${falta(pr.segundos)}`;
     return t;

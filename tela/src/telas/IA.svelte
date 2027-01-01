@@ -1,4 +1,5 @@
 <script>
+  import CartaoAprimorar from "../componentes/CartaoAprimorar.svelte";
   // Ferramentas → Inteligência artificial (Etapa 7). Regra 13: começa desligada; o app funciona igual sem ela.
   import { onDestroy } from "svelte";
   import Icone from "../componentes/Icone.svelte";
@@ -152,6 +153,7 @@
           <div class="meta">Bem mais rápido. Se der problema, desmarque: usa o processador.</div></div>
       </label>
     </div>
+    <CartaoAprimorar />
     {#if diario}
       <div class="cartao ia-cartao" style="margin-top:16px">
         <h3 style="margin-top:0">O que a IA fez sozinha</h3>

@@ -201,6 +201,11 @@
       <div class="corpo-f"><h3>Importar do celular</h3>
         <p>Traz as fotos e vídeos do iPhone ou do Android pelo cabo USB. Só copia o que é novo e nada é apagado do celular.</p></div>
     </a>
+    <a class="ferramenta" href="#/recepcao">
+      <div class="ic-f"><Icone nome="celular" tamanho={28} /></div>
+      <div class="corpo-f"><h3>Receber pela internet</h3>
+        <p>A base para o celular mandar as fotos sem cabo, de casa ou da rua. Vem desligada.</p></div>
+    </a>
     <a class="ferramenta" href="#/datas">
       <div class="ic-f"><Icone nome="datas" tamanho={28} /></div>
       <div class="corpo-f"><h3>Revisar datas</h3><p>Fotos sem data confiável.</p>
