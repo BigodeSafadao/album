@@ -155,6 +155,9 @@ SUGESTOES = ["praia", "festa de aniversário com bolo", "cachorro", "gato", "pô
              "cidade à noite"]
 
 
+# Nota que a melhor foto precisa ter para a coleção existir. Nas fotos do Wesley: moto 0,136, academia 0,140, formatura
+# 0,150; coisas que não existem nelas ficam abaixo de 0,10 (girafa 0,075, cavalo 0,097).
+NOTA_COLECAO = 0.105
 # Coleções que a IA monta sozinha em Explorar: (nome, o que procurar). Só aparecem as que têm fotos de verdade.
 COLECOES = [
     ("Praia", "praia"), ("Aniversários", "festa de aniversário com bolo"), ("Cachorros", "cachorro"), ("Gatos", "gato"),

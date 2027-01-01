@@ -137,6 +137,7 @@ def test_colecoes(app, monkeypatch):  # noqa: F811
     salvar_config(x["pastas"], {**config, "ia_reforco": False,
                                 "ia_busca": {"z": -99, "faixa": 9, "forte": 99, "frases": ["{}"], "frases_pt": ["{}"], "traduzir": False}})
     ia.ler_fotos(con, config, x["pastas"].miniaturas)
+    monkeypatch.setattr(ia, "NOTA_COLECAO", -9)
     monkeypatch.setattr(ia, "COLECOES", [("Vermelhas", "vermelho"), ("Não pronta", "azul")])
     assert c.get("/api/colecoes").json()["colecoes"] == []
     c.get("/api/busca?q=vermelho")
@@ -270,3 +271,59 @@ def test_fechar_a_janela_com_e_sem_icone(app, monkeypatch):  # noqa: F811
     assert rodar(False, 200) is True                 # sem ícone: desliga, como antes
     assert rodar(True, 400) is False                 # com ícone: continua
     assert len(avisos) == 1                          # e avisa uma vez só
+
+
+# ------------------------------------------------------------------ v0.13.1: achados na conferência com fotos de verdade
+
+def _dados(con, mid, **campos):
+    con.execute(f"UPDATE midias SET {', '.join(c + ' = ?' for c in campos)} WHERE id = ?", (*campos.values(), mid))
+
+
+def test_copia_pequena_nao_liga_duas_fotos_seguidas(com_iguais):
+    con, ids = com_iguais["con"], com_iguais["ids"]
+    a, b, pa, pb = (ids[n] for n in ("verde1", "azul1", "verde2", "roxa"))
+    for m, seg, w, h in ((a, "24", 3024, 4032), (b, "27", 3024, 4032), (pa, "24", 1536, 2048), (pb, "27", 1536, 2048)):
+        _dados(con, m, origem_data="exif", data_local=f"2024-09-23T21:12:{seg}", camera_modelo="X", largura=w, altura=h)
+    info = {r["id"]: r for r in con.execute("SELECT * FROM midias")}
+    assert not quase_iguais._pode_ser(info[a], info[pb]) and quase_iguais._pode_ser(info[a], info[pa])
+    con.executemany("INSERT INTO quase_iguais (a, b) VALUES (?, ?)", [tuple(sorted(p)) for p in ((a, pa), (b, pb), (a, pb))])
+    g = [sorted(f["id"] for f in x["fotos"]) for x in quase_iguais.grupos(con)]
+    assert sorted(g) == sorted([sorted((a, pa)), sorted((b, pb))])
+
+
+def test_do_mesmo_tamanho_so_com_voce_olhando(com_iguais):
+    con, ids, pastas = com_iguais["con"], com_iguais["ids"], com_iguais["pastas"]
+    _dados(con, ids["verde2"], largura=1600, altura=1200)
+    quase_iguais.atualizar(con, pastas.miniaturas)
+    with TestClient(criar_app(pastas, detector=lambda: [com_iguais["u"]], iniciar_motor=False)) as c:
+        r = c.post("/api/iguais/limpar", json={"todas": True, "confirmar": True}).json()
+        assert r["fotos"] == 0 and r["para_olhar"] == 1 and c.get("/api/iguais/resumo").json()["grupos"] == 1
+        _dados(con, ids["verde1"], nome_original="IMG_1.HEIC")
+        _dados(con, ids["verde2"], nome_original="img_1.jpg")
+        assert c.post("/api/iguais/limpar", json={"todas": True}).json()["fotos"] == 1
+
+
+def test_paginas_diferentes_nao_sao_copia():
+    def pagina(seed):
+        r = np.random.default_rng(seed)
+        img = Image.new("RGB", (1240, 1754), "white")
+        d = ImageDraw.Draw(img)
+        for linha in range(50):
+            x = 120
+            while x < 1100:
+                w = int(r.integers(4, 9))
+                d.rectangle((x, 150 + linha * 28, x + w, 150 + linha * 28 + int(r.integers(9, 15))), fill=(30, 30, 30))
+                x += w + int(r.choice([3, 3, 3, 12]))
+        return img
+    a, b = pagina(1), pagina(2)
+    assert quase_iguais.mesmos_tracos(_jpeg(a, 512, 85), _jpeg(_jpeg(a, 800, 60), 512, 85))
+    assert not quase_iguais.mesmos_tracos(_jpeg(a, 512, 85), _jpeg(b, 512, 85))
+
+
+def test_comparacao_nova_refaz_os_pares(com_iguais):
+    con, ids, pastas = com_iguais["con"], com_iguais["ids"], com_iguais["pastas"]
+    quase_iguais.atualizar(con, pastas.miniaturas)
+    con.execute("UPDATE impressoes SET versao = 1")
+    con.execute("INSERT INTO quase_iguais (a, b) VALUES (?, ?)", tuple(sorted((ids["roxa"], ids["azul1"]))))        # erro da versão antiga
+    assert quase_iguais.atualizar(con, pastas.miniaturas) == {"novas": 6, "pares": 1}
+    assert con.execute("SELECT COUNT(*) FROM quase_iguais").fetchone()[0] == 1

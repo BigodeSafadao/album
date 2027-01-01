@@ -18,8 +18,10 @@
       total = r.total;
       grupos = mais ? [...grupos, ...r.grupos] : r.grupos;
       const m = mais ? { ...melhor } : {};
-      for (const g of r.grupos) m[g.id] = g.fotos[0].id;
-      melhor = m; if (!mais) fica = {};
+      const f2 = mais ? { ...fica } : {};
+      // Do mesmo tamanho e com outro nome: começa como "fica" e você decide.
+      for (const g of r.grupos) { m[g.id] = g.fotos[0].id; for (const f of g.fotos) if (!f.melhor && !f.certa) f2[f.id] = true; }
+      melhor = m; fica = f2;
     } catch (e) { avisar(e.message); }
     carregando = false;
   }
@@ -39,9 +41,9 @@
   async function limparTodas() {
     try {
       const r = await post("/api/iguais/limpar", { todas: true });
-      if (!r.fotos) { avisar("Nada para limpar."); return; }
+      if (!r.fotos) { avisar("Nada para limpar sozinho: confira os grupos um por um."); return; }
       app.dialogo = { tipo: "confirmar", titulo: "Ficar só com a melhor de cada?", botao: "Mandar para a lixeira", perigo: true,
-        texto: `${numero(r.fotos)} fotos menores (${tamanho(r.bytes)}) vão para a lixeira do app. A de maior tamanho e qualidade de cada grupo fica.\n\nFavoritos, álbuns e marcadores das menores passam para a que fica. Dá para restaurar por 30 dias na Lixeira.`,
+        texto: `${numero(r.fotos)} fotos menores (${tamanho(r.bytes)}) vão para a lixeira do app. A de maior tamanho e qualidade de cada grupo fica.\n\nFavoritos, álbuns e marcadores das menores passam para a que fica. Dá para restaurar por 30 dias na Lixeira.${r.para_olhar ? `\n\n${numero(r.para_olhar)} ${r.para_olhar === 1 ? "grupo tem fotos" : "grupos têm fotos"} do mesmo tamanho: esses ficam para você olhar.` : ""}`,
         aoConfirmar: () => limpar({ todas: true }) };
     } catch (e) { avisar(e.message); }
   }

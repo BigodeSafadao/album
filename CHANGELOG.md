@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.13.1 — quase iguais mais rigorosas
+
+- **Fotos quase iguais**: duas fotos seguidas (segundos de diferença) não caem mais no mesmo grupo por causa da cópia
+  pequena de uma delas. Páginas de documento são comparadas também pelos traços das letras. Ícones ficam de fora.
+- "Ficar só com a melhor de todas" só tira as menores (ou de mesmo nome). As do mesmo tamanho ficam para você olhar.
+- **Coleções da IA** só aparecem quando a IA reconhece bem o assunto nas suas fotos.
+- O modelo grande lê as fotos antes dos detalhes: é o que mais melhora a busca.
+
 ## 0.13.0 — IA reforçada, fotos quase iguais, segundo plano e instalador completo
 
 - **IA reforçada**: um segundo modelo, bem maior (SigLIP 2 SO400M, licença Apache 2.0), lê as fotos depois do primeiro, e as

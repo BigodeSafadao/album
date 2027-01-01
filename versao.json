@@ -1,11 +1,10 @@
 {
-  "versao": "0.13.0",
-  "tag": "v0.13.0",
+  "versao": "0.13.1",
+  "tag": "v0.13.1",
   "data": "2026-12-31",
   "notas": [
-    "Fechar no × deixa o app rodando, com o ícone perto do relógio.",
-    "IA reforçada: um modelo bem maior ajuda na busca e nos itens (baixa sozinho, ~4,6 GB).",
-    "A IA monta coleções e junta pessoas repetidas sozinha quando tem certeza, com diário e Desfazer.",
-    "Aba nova em Cópias: fotos quase iguais (original e WhatsApp)."
+    "Fotos quase iguais: não mistura mais fotos tiradas em seguida, e compara documentos com mais rigor.",
+    "As do mesmo tamanho só saem se você mandar.",
+    "Coleções da IA mais certeiras, e o modelo grande passa na frente da fila."
   ]
 }

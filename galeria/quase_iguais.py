@@ -26,7 +26,10 @@ PEDACO = 16                # a conferência compara quadradinhos de 16 x 16
 DIFERENCA_MEDIA = 5.0      # (0 a 255) média da foto toda
 DIFERENCA_PEDACO = 15.0    # e o pior quadradinho
 LOTE = 64
-VERSAO = 1
+SEGUIDAS_S = 120           # duas fotos da mesma câmera com até esse tempo entre elas são fotos seguidas, não cópias
+MENOR_FOTO = 200           # px: ícones e figurinhas ficam de fora
+DETALHE = 0.55             # os traços finos (letras, contornos) também precisam bater
+VERSAO = 2
 
 
 def impressao(imagem) -> tuple[bytes, float]:
@@ -39,6 +42,21 @@ def impressao(imagem) -> tuple[bytes, float]:
 def _para_conferir(imagem) -> np.ndarray:
     from PIL import Image
     return np.asarray(imagem.convert("RGB").resize((LADO_CONFERIR, LADO_CONFERIR), Image.Resampling.BOX), dtype=np.float32)
+
+
+def _tracos(imagem, pequena: bool) -> np.ndarray:
+    """Só os traços finos da foto (o que sobra tirando o borrão): é onde duas páginas de texto são diferentes."""
+    from PIL import Image, ImageFilter
+    lado = 128 if pequena else 384
+    g = imagem.convert("L").resize((lado, lado), Image.Resampling.BOX)
+    d = np.asarray(g, dtype=np.float32) - np.asarray(g.filter(ImageFilter.GaussianBlur(3)), dtype=np.float32)
+    return d - d.mean()
+
+
+def mesmos_tracos(a, b, pequena: bool = False) -> bool:
+    x, y = _tracos(a, pequena), _tracos(b, pequena)
+    forca = float(np.sqrt((x * x).sum() * (y * y).sum()))
+    return forca > 1e-3 and float((x * y).sum()) / forca >= DETALHE
 
 
 def _menor(a: np.ndarray, vezes: int) -> np.ndarray:
@@ -78,6 +96,10 @@ def atualizar(con, pasta_miniaturas: Path, progresso=None, parar=None) -> dict:
     """Tira a impressão das fotos novas e refaz a lista de pares. Devolve {novas, pares}."""
     from galeria.varredura import Interrompido
     novas = 0
+    if con.execute("SELECT 1 FROM impressoes WHERE versao <> ? LIMIT 1", (VERSAO,)).fetchone():
+        # A comparação melhorou: refaz os pares (o que você disse que NÃO é igual continua valendo).
+        con.execute("DELETE FROM quase_iguais WHERE nao = 0")
+        con.execute("UPDATE impressoes SET conferida = 0")
     if progresso is not None:
         falta = con.execute(f"""SELECT COUNT(*) FROM midias m LEFT JOIN impressoes i ON i.midia_id = m.id AND i.versao = ?
                                 WHERE {_VALE} AND i.midia_id IS NULL""", (VERSAO,)).fetchone()[0]
@@ -107,21 +129,41 @@ def atualizar(con, pasta_miniaturas: Path, progresso=None, parar=None) -> dict:
     return {"novas": novas, "pares": _procurar_pares(con, pasta_miniaturas, parar)}
 
 
+def _mesma_foto(x, y, pequena: bool) -> bool:
+    return mesma_imagem(x[0], y[0], pequena) and mesmos_tracos(x[1], y[1], pequena)
+
+
 def _pequena(a, b) -> bool:
     return min(max(a["largura"] or 0, a["altura"] or 0), max(b["largura"] or 0, b["altura"] or 0)) < 600
 
 
 def _pode_ser(a, b) -> bool:
-    """Formato parecido, e não são duas fotos seguidas da mesma câmera (mesmo tamanho, outro segundo)."""
+    """Formato parecido, e não são duas fotos seguidas da mesma câmera."""
     wa, ha, wb, hb = a["largura"] or 0, a["altura"] or 0, b["largura"] or 0, b["altura"] or 0
+    if min(max(wa, ha), max(wb, hb)) < MENOR_FOTO:
+        return False
     if min(wa, ha, wb, hb) > 0:
         # (deitada/em pé: o número pode vir trocado quando a foto tem rotação guardada)
         fa, fb = max(wa, ha) / min(wa, ha), max(wb, hb) / min(wb, hb)
         if abs(fa - fb) > 0.03 * max(fa, fb):
             return False
     exif = a["origem_data"] == "exif" and b["origem_data"] == "exif"
-    return not (exif and a["data_local"] and b["data_local"] and a["data_local"] != b["data_local"]
-                and (a["camera_modelo"] or "") == (b["camera_modelo"] or "") and {wa, ha} == {wb, hb})
+    return not (_seguidas(a, b) or (
+        exif and a["data_local"] and b["data_local"] and a["data_local"] != b["data_local"]
+        and (a["camera_modelo"] or "") == (b["camera_modelo"] or "") and {wa, ha} == {wb, hb}))
+
+
+def _seguidas(a, b) -> bool:
+    """Duas fotos seguidas da mesma câmera (a cópia menor de uma não pode puxar a outra para o grupo)."""
+    if not (a["origem_data"] == "exif" and b["origem_data"] == "exif" and a["data_local"] and b["data_local"]):
+        return False
+    if (a["camera_modelo"] or "") != (b["camera_modelo"] or "") or a["data_local"] == b["data_local"]:
+        return False
+    from datetime import datetime
+    try:
+        return abs((datetime.fromisoformat(a["data_local"]) - datetime.fromisoformat(b["data_local"])).total_seconds()) <= SEGUIDAS_S
+    except ValueError:
+        return False
 
 
 def _procurar_pares(con, pasta: Path, parar=None) -> int:
@@ -136,14 +178,15 @@ def _procurar_pares(con, pasta: Path, parar=None) -> int:
     if not novas:
         return 0
     bits = np.frombuffer(b"".join(r["bits"] for r in linhas), dtype=np.uint8).reshape(len(linhas), -1)
-    vistas: dict[int, np.ndarray | None] = {}
+    vistas: dict[int, tuple | None] = {}
 
     def ver(k):
         if k not in vistas:
             if len(vistas) > 400:
                 vistas.pop(next(iter(vistas)))
             try:
-                vistas[k] = _para_conferir(_miniatura(pasta, linhas[k]["hash"]))
+                img = _miniatura(pasta, linhas[k]["hash"])
+                vistas[k] = (_para_conferir(img), img)
             except Exception:  # noqa: BLE001
                 vistas[k] = None
         return vistas[k]
@@ -160,7 +203,7 @@ def _procurar_pares(con, pasta: Path, parar=None) -> int:
                 if j == k or (j > k and not linhas[j]["conferida"]) or not _pode_ser(linhas[k], linhas[j]):
                     continue                 # (o par com outra nova é visto uma vez só)
                 x, y = ver(k), ver(j)
-                if x is not None and y is not None and mesma_imagem(x, y, _pequena(linhas[k], linhas[j])):
+                if x is not None and y is not None and _mesma_foto(x, y, _pequena(linhas[k], linhas[j])):
                     a, b = sorted((linhas[k]["id"], linhas[j]["id"]))
                     pares.append((a, b))
         con.execute("BEGIN IMMEDIATE")
@@ -185,26 +228,44 @@ def grupos(con) -> list[dict]:
             pai[x] = pai[pai[x]]
             x = pai[x]
         return x
-    for a, b in pares:
-        pai[raiz(a)] = raiz(b)
-    if not pai:
+    if not pares:
         return []
-    juntos: dict[int, list[int]] = {}
-    for x in list(pai):
-        juntos.setdefault(raiz(x), []).append(x)
     import json
     info = {r["id"]: dict(r) for r in con.execute(
         """SELECT m.id, m.largura, m.altura, m.tamanho, m.data_local, m.origem_data, m.origem, m.nome_original, m.favorito,
                   m.camera_modelo, (SELECT COUNT(*) FROM arquivos a WHERE a.midia_id = m.id AND a.status = 'ok') AS arquivos
-           FROM midias m WHERE m.id IN (SELECT value FROM json_each(?))""", (json.dumps(list(pai)),))}
+           FROM midias m WHERE m.id IN (SELECT value FROM json_each(?))""", (json.dumps(sorted({x for p in pares for x in p})),))}
+    juntos: dict[int, list[int]] = {}
+    for a, b in pares:
+        ra, rb = raiz(a), raiz(b)
+        ga, gb = juntos.setdefault(ra, [ra]), juntos.setdefault(rb, [rb])
+        # Uma cópia pequena não pode ligar duas fotos seguidas: se alguma dupla for assim, os grupos ficam separados.
+        if ra == rb or any(_seguidas(info[x], info[y]) for x in ga for y in gb):
+            continue
+        pai[ra] = rb
+        juntos[rb] = gb + ga
+        del juntos[ra]
     saida = []
     for ids in juntos.values():
+        if len(ids) < 2:
+            continue
         fotos = sorted((info[i] for i in ids), key=_qualidade, reverse=True)
         for k, f in enumerate(fotos):
             f["melhor"] = k == 0
+            # "certa": dá para tirar sem olhar (é menor que a melhor, ou tem o mesmo nome). Do mesmo tamanho e com outro
+            # nome, só você olhando.
+            f["certa"] = k > 0 and (_pixels(f) <= 0.9 * _pixels(fotos[0]) or _nome(f) == _nome(fotos[0]))
         saida.append({"id": min(ids), "fotos": fotos, "bytes": sum(f["tamanho"] for f in fotos[1:])})
     saida.sort(key=lambda g: (-g["bytes"], g["id"]))
     return saida
+
+
+def _pixels(f: dict) -> int:
+    return (f["largura"] or 0) * (f["altura"] or 0)
+
+
+def _nome(f: dict) -> str:
+    return (f["nome_original"] or str(f["id"])).rsplit(".", 1)[0].lower()
 
 
 def _qualidade(f: dict) -> tuple:

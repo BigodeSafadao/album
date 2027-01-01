@@ -109,7 +109,7 @@ class Motor:
                 self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
         with self.trava:             # fila guardada por uma versão anterior à 0.10.1: entra na ordem nova
             self.con.execute("DELETE FROM tarefas WHERE status = 'pendente' AND tipo IN "
-                             "('gerar_miniaturas', 'preparar_videos', 'texto')")
+                             "('gerar_miniaturas', 'preparar_videos', 'texto', 'ia_partes', 'ia_reforco', 'rostos_de_perto', 'quase_iguais')")
         self.enfileirar("processar_pendentes", {})
         self._enfileirar_etapa2()
         self.enfileirar("lixeira_automatica", {}, prioridade=-3)
@@ -350,8 +350,8 @@ class Motor:
             if ia.texto_ligado(config) and ia.texto_pronto(config):
                 self.enfileirar("texto", {}, prioridade=-4)
             self.enfileirar("ia_sugestoes", {}, prioridade=-2)
+            self.enfileirar("ia_reforco", {}, prioridade=-3)      # primeiro o que mais melhora a busca e os itens
             self.enfileirar("ia_partes", {}, prioridade=-3)
-            self.enfileirar("ia_reforco", {}, prioridade=-3)
         elif tipo == "ia_reforco":
             from galeria import ia
             if not config.get("ia_ligada") or not ia.reforco_pronto(config):

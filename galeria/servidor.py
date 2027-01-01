@@ -3032,9 +3032,13 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             achadas, falta = [], False
             for nome, frase in ia.COLECOES:
                 try:                                    # só com o que já está guardado: não abre o modelo à toa
-                    ia.vetor_da_busca(config, frase, ia.ajuste_busca(config), so_rapido=True)
+                    vetor, _ = ia.vetor_da_busca(config, frase, ia.ajuste_busca(config), so_rapido=True)
                 except ia.NaoGuardada:
                     falta = True
+                    continue
+                with estado().trava:
+                    _, notas = ia.INDICE.todas_as_notas(estado().con, vetor)
+                if not len(notas) or float(notas.max()) < ia.NOTA_COLECAO:      # nem a melhor convence: não inventa coleção
                     continue
                 ids = so_visiveis(resultados_ia("colecao:" + frase))
                 if len(ids) >= 8:
@@ -3082,7 +3086,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     @app.get("/api/iguais/resumo")
     def resumo_iguais():
         g = grupos_iguais()
-        return {"grupos": len(g), "a_mais": sum(len(x["fotos"]) - 1 for x in g), "bytes": sum(x["bytes"] for x in g)}
+        return {"grupos": len(g), "a_mais": sum(len(x["fotos"]) - 1 for x in g),
+                "bytes": sum(f["tamanho"] for x in g for f in x["fotos"] if f["certa"])}
 
     @app.get("/api/iguais")
     def listar_iguais(limite: int = 40, deslocamento: int = 0):
@@ -3104,7 +3109,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         """Fica a melhor; as outras vão para a lixeira DO APP (30 dias para voltar). Sem confirmar, só diz o que faria."""
         g = grupos_iguais()
         if pedido.todas:
-            planos = [(x["fotos"][0]["id"], [f["id"] for f in x["fotos"][1:]]) for x in g]
+            planos = [(x["fotos"][0]["id"], [f["id"] for f in x["fotos"] if f["certa"]]) for x in g]
         else:
             x = next((x for x in g if pedido.melhor in {f["id"] for f in x["fotos"]}), None)
             if x is None:
@@ -3113,7 +3118,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             planos = [(pedido.melhor, [i for i in dict.fromkeys(pedido.ids) if i in do_grupo and i != pedido.melhor])]
         tamanhos = {f["id"]: f["tamanho"] for x in g for f in x["fotos"]}
         saem = [i for _, outras in planos for i in outras]
-        resposta = {"fotos": len(saem), "bytes": sum(tamanhos[i] for i in saem), "ids": saem}
+        resposta = {"para_olhar": sum(any(not f["melhor"] and not f["certa"] for f in x["fotos"]) for x in g), "fotos": len(saem), "bytes": sum(tamanhos[i] for i in saem), "ids": saem}
         if not pedido.confirmar or not saem:
             return resposta
 
