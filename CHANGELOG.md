@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.19.2 — legenda dos vídeos
+
+- Vídeo não ganha mais legenda de documento, print ou logotipo por causa do quadro de abertura.
+
 ## 0.19.1 — ajustes das legendas e da placa
 
 - Com um jogo em janela e a opção "Continuar", as IAs também usam a placa de vídeo. Só em tela cheia elas voltam para o processador.

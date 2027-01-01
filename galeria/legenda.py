@@ -187,6 +187,9 @@ REPETE = {"num churrasco": {"fazendo churrasco"}, "dentro do carro": {"com um ca
           "na academia de luta": {"no treino de luta", "treinando"}, "no campo de futebol": {"jogando futebol"}}
 
 
+DE_VIDEO = {"Cena de um jogo", "Cena de filme ou série", "Desenho de anime", "Desenho"}
+
+
 class Leitor:
     """As frases viradas em números (uma vez só) e quanto cada uma combina com a biblioteca inteira."""
 
@@ -295,6 +298,8 @@ def escrever(cena: dict | None, gente: str | None, cidade: str | None, video: bo
     cena = cena or {}
     buscas = []
     tipo = cena.get("tipo")
+    if video and tipo and tipo[0] not in DE_VIDEO:      # o quadro de abertura engana: um vídeo não é um "Logotipo"
+        tipo = None
     if tipo and not (gente and not gente.endswith(("pessoa", "pessoas"))):      # com alguém que você nomeou, é foto
         return tipo[0], [tipo[2]]
     midia = "Vídeo" if video else "Foto"

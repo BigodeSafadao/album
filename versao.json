@@ -1,9 +1,8 @@
 {
-  "versao": "0.19.1",
-  "tag": "v0.19.1",
+  "versao": "0.19.2",
+  "tag": "v0.19.2",
   "data": "2027-01-01",
   "notas": [
-    "Placa de vídeo: também trabalha com jogo em janela, se você escolher Continuar.",
-    "Legendas com frases mais naturais, e um botão Não é íntima quando a IA desconfia à toa."
+    "Legendas: vídeo não é mais chamado de Logotipo por causa do quadro de abertura."
   ]
 }
