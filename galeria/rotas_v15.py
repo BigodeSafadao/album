@@ -47,6 +47,7 @@ def registrar(app, s: SimpleNamespace) -> None:
     def pedidos() -> aprimorar.Pedidos:
         if guardados["pedidos"] is None:
             e = estado()
+            aprimorar.MOTOR.guardar_em = e.pastas.raiz / "aprimorar.json"
             guardados["pedidos"] = aprimorar.Pedidos(
                 lambda: conectar(e.pastas.arquivo_banco), e.pastas.raiz,
                 lambda con, i: caminho_disponivel(con, i, s.raizes()), lambda: carregar_config(e.pastas),
@@ -130,7 +131,7 @@ def registrar(app, s: SimpleNamespace) -> None:
             c = aprimorar.contar(e.con)
         return {**c, "segundo_plano": config.get("aprimorar_sozinho", True) is not False,
                 "gb": float(config.get("aprimorar_gb") or aprimorar.LIMITE_GB),
-                "medidas": {k: round(v, 3) if v < 1e6 else None for k, v in aprimorar.MOTOR.medidas.items()}, "nucleos": aprimorar.MOTOR.fios,
+                "medidas": {k: round(v, 3) if v < 1e6 else None for k, v in aprimorar.MOTOR.medidas.items()}, "nucleos": aprimorar.MOTOR.fios, "bloco": aprimorar.MOTOR.bloco,
                 "onde": {True: "placa de vídeo", False: "processador", None: None}[aprimorar.MOTOR.placa]}
 
     @app.get("/api/aprimorar")

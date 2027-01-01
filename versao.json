@@ -1,9 +1,8 @@
 {
-  "versao": "0.15.1",
-  "tag": "v0.15.1",
+  "versao": "0.15.2",
+  "tag": "v0.15.2",
   "data": "2027-01-01",
   "notas": [
-    "Aprimorar com IA mais rápido no processador.",
-    "O Windows não freia mais o trabalho do app quando a janela está fechada."
+    "Aprimorar com IA: o app mede o seu processador na primeira vez (cerca de meio minuto) e usa o jeito mais rápido para ele."
   ]
 }

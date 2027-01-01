@@ -478,6 +478,7 @@ class Motor:
                 def is_set(self_inner) -> bool:  # noqa: N805
                     return parada.is_set() or not motor.em_segundo_plano()
             raizes = self._raizes_conectadas(con)
+            aprimorar.MOTOR.guardar_em = self.pastas.raiz / "aprimorar.json"
             resumo = aprimorar.em_segundo_plano(
                 con, config, self.pastas.raiz, lambda c, i: geracao.caminho_disponivel(c, i, raizes), list(raizes),
                 self.exiftool_caminho, self.progresso, _SoSemJanela())

@@ -46,6 +46,11 @@ def test_amplia_sem_emendas_e_sem_mudar_as_cores():
     passos = []
     r = np.asarray(aprimorar.ampliar(img, sessao, passos.append)).astype(int)
     assert r.shape == (1200, 1680, 3) and passos[-1] == 1.0
+    for bloco in aprimorar.BLOCOS:
+        aprimorar.MOTOR.bloco, antes = bloco, aprimorar.MOTOR.bloco
+        outra = np.asarray(aprimorar.ampliar(img, sessao)).astype(int)
+        aprimorar.MOTOR.bloco = antes
+        assert np.abs(outra - r).max() <= 6                              # o tamanho do bloco não muda o resultado
     col = r.mean(axis=(0, 2))
     assert abs(np.diff(col)).max() < 3                                   # a divisa dos blocos (1536) não aparece
     assert np.abs(r[2::4, 2::4] - np.asarray(img)).mean() < 4
@@ -146,6 +151,7 @@ def test_placa_escolhida_so_se_for_mais_rapida(monkeypatch):
         monkeypatch.setattr(m, "_tempo", lambda s, tp=tp, tc=tc: tp if s == "P" else tc)
         assert m.sessao(True)[1] == certo
     m.placa, m.sessoes = None, {}
+    m.fios = 2
     assert m.sessao(False)[1] == "processador"
 
 

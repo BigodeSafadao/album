@@ -12,6 +12,7 @@ por ordem de chegada: primeiro as que têm menos de 4 mil pixels no lado maior, 
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -32,7 +33,8 @@ MODELO = Path(__file__).parent / "dados" / "aprimorar.onnx"
 ESCALA = 4
 LADO_ALVO = 4096
 ENTRADA_MAX_MP = 3.0               # foto maior entra reduzida: a IA trabalha na estrutura, e o detalhe fino vem da original
-BLOCO, MARGEM = 384, 16
+BLOCOS, MARGEM = (64, 96, 128, 192, 256, 384), 16
+AJUSTE = 1
 LIMITE_GB = 20
 FOLGA_DISCO = 15 * 1024 ** 3
 ESPERA_DEPOIS = 60                 # segundos parado depois de uma foto pedida, antes de voltar às outras
@@ -57,17 +59,39 @@ class _Motor:
         self.sessoes: dict[bool, object] = {}
         self.placa: bool | None = None
         self.usado = 0.0
-        self.fios: int | None = None                # quantos núcleos dão o melhor tempo neste PC (medido uma vez)
+        self.fios: int | None = None                # quantos núcleos e que tamanho de bloco dão o melhor tempo neste PC
+        self.bloco = 256
         self.medidas: dict[str, float] = {}
+        self.guardar_em: Path | None = None         # a medição é feita uma vez e fica guardada
 
-    def _melhor_numero_de_fios(self) -> int:
-        """Mais núcleos nem sempre é mais rápido (núcleos lentos, memória disputada): mede e fica com o melhor."""
+    def _ajustar(self) -> int:
+        """Bloco grande demais não cabe no cache do processador e fica lento; núcleo demais disputa a memória. Mede e escolhe."""
+        if self.fios is not None:
+            return self.fios
         n = os.cpu_count() or 2
-        if self.fios is None:
-            opcoes = sorted({n, max(1, n * 2 // 3), max(1, n // 2), max(1, n // 3)}, reverse=True)
-            self.medidas.update({str(f): self._tempo(self._abrir(False, False, f)) for f in opcoes})
-            self.fios = min(opcoes, key=lambda f: self.medidas[str(f)] * (1.03 if f == n else 1))
-            log.info("Aprimorar: segundos por bloco com cada número de núcleos: %s → %s", {k: round(v, 2) for k, v in self.medidas.items()}, self.fios)
+        try:
+            g = json.loads(self.guardar_em.read_text("utf-8"))
+            if g["ajuste"] == AJUSTE and g["nucleos_do_pc"] == n and g["bloco"] in BLOCOS and 1 <= g["fios"] <= n:
+                self.fios, self.bloco, self.medidas = g["fios"], g["bloco"], g["medidas"]
+                return self.fios
+        except (AttributeError, OSError, ValueError, KeyError, TypeError):
+            pass
+        melhor = None
+        for fios in sorted({n, max(1, n // 2)}, reverse=True):
+            sessao = self._abrir(False, False, fios)
+            for bloco in BLOCOS:
+                t = self._tempo(sessao, bloco) / (bloco * bloco / 1e6)      # segundos por megapixel
+                self.medidas[f"{fios} núcleos, bloco {bloco}"] = round(t, 1)
+                if melhor is None or t < melhor[0]:
+                    melhor = (t, fios, bloco)
+        _, self.fios, self.bloco = melhor
+        log.info("Aprimorar: segundos por megapixel: %s → %s núcleos, bloco %s", self.medidas, self.fios, self.bloco)
+        if self.guardar_em is not None:
+            try:
+                self.guardar_em.write_text(json.dumps({"ajuste": AJUSTE, "nucleos_do_pc": n, "fios": self.fios, "bloco": self.bloco,
+                                                       "medidas": self.medidas}, ensure_ascii=False), "utf-8")
+            except OSError:
+                pass
         return self.fios
 
     def _abrir(self, placa: bool, devagar: bool, fios: int | None = None):
@@ -78,13 +102,13 @@ class _Motor:
             o.enable_mem_pattern = False
             o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             return ort.InferenceSession(str(MODELO), sess_options=o, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
-        o.intra_op_num_threads = fios or self._melhor_numero_de_fios()
+        o.intra_op_num_threads = fios or self._ajustar()
         if devagar:                                 # segundo plano: deixa metade do processador livre para você
             o.intra_op_num_threads = min(o.intra_op_num_threads, max(1, (os.cpu_count() or 2) // 2))
         return ort.InferenceSession(str(MODELO), sess_options=o, providers=["CPUExecutionProvider"])
 
-    def _tempo(self, sessao) -> float:
-        x = np.zeros((1, 3, 256, 256), dtype=np.float32) + 0.5
+    def _tempo(self, sessao, bloco: int = 256) -> float:
+        x = np.zeros((1, 3, bloco + 2 * MARGEM, bloco + 2 * MARGEM), dtype=np.float32) + 0.5
         sessao.run(None, {"x": x})                  # a primeira é sempre mais lenta
         t = time.perf_counter()
         y = sessao.run(None, {"x": x})[0]
@@ -129,18 +153,19 @@ class _Motor:
 MOTOR = _Motor()
 
 
-def _blocos(w: int, h: int) -> list[tuple[int, int, int, int]]:
+def _blocos(w: int, h: int, BLOCO: int) -> list[tuple[int, int, int, int]]:
     return [(x, y, min(BLOCO, w - x), min(BLOCO, h - y)) for y in range(0, h, BLOCO) for x in range(0, w, BLOCO)]
 
 
 def ampliar(img: Image.Image, sessao, avancar=None, parar=None) -> Image.Image:
     """A foto 4x maior, feita em blocos com sobra dos lados (sem emenda aparente)."""
+    BLOCO = MOTOR.bloco
     a = np.asarray(img.convert("RGB"))
     h, w = a.shape[:2]
     cheia = np.pad(a, ((MARGEM, BLOCO + MARGEM), (MARGEM, BLOCO + MARGEM), (0, 0)),
-                   mode="reflect" if min(h, w) > BLOCO + MARGEM else "symmetric")
+                   mode="symmetric")
     saida = np.empty((h * ESCALA, w * ESCALA, 3), dtype=np.uint8)
-    lista = _blocos(w, h)
+    lista = _blocos(w, h, BLOCO)
     lado = BLOCO + 2 * MARGEM
     for i, (x, y, bw, bh) in enumerate(lista):
         if parar is not None and parar.is_set():

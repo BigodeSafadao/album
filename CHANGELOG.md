@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.15.2 — aprimorar no ritmo do seu processador
+
+- Na primeira vez, o app mede qual tamanho de bloco e quantos núcleos são mais rápidos neste PC, e guarda a medição.
+
 ## 0.15.1 — aprimorar mais rápido
 
 - O modelo foi reescrito com operações equivalentes e mais rápidas, e o app mede quantos núcleos dão o melhor tempo em cada PC.
