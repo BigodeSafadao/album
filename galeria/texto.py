@@ -280,6 +280,18 @@ def pendentes(con, limite: int = LOTE) -> list:
            ORDER BY m.data_local DESC, m.id DESC LIMIT ?""", (MODELO, limite)).fetchall()
 
 
+def fila_por_chance(con) -> list:
+    """Tudo o que falta ler, primeiro as fotos com mais cara de ter texto (prints, documentos, placas). O app aprende isso
+    com as que já leu. Nenhuma fica de fora: só muda a ordem. (Medido nas fotos do Wesley: lendo metade do que falta já
+    aparecem ~9 de cada 10 prints e documentos.)"""
+    from galeria import detalhes
+    fila = pendentes(con, 10 ** 9)
+    rotulos = {r[0]: r[1] >= MINIMO_COM_TEXTO for r in con.execute(
+        "SELECT midia_id, length(texto) FROM textos WHERE erro IS NULL AND modelo = ? ORDER BY feito_em", (MODELO,))}
+    notas = detalhes.prever(con, rotulos, [r["id"] for r in fila])
+    return sorted(fila, key=lambda r: -notas.get(r["id"], 0.0)) if notas else fila
+
+
 def contar(con) -> dict:
     r = con.execute(
         """SELECT COUNT(*) AS total, SUM(CASE WHEN t.midia_id IS NOT NULL THEN 1 ELSE 0 END) AS feitas,
@@ -303,10 +315,14 @@ def ler_textos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=
     c = contar(con)
     if progresso is not None:
         progresso.fase, progresso.feitos, progresso.total = "texto", c["feitas"], c["total"]
+    fila, lidas = [], 0
     while True:
-        lote = pendentes(con)
+        if not fila or lidas >= 640:           # de tempos em tempos reordena com o que aprendeu (e vê as fotos novas)
+            fila, lidas = fila_por_chance(con), 0
+        lote, fila = fila[:LOTE], fila[LOTE:]
         if not lote:
             break
+        lidas += len(lote)
         gravar = []
         for r in lote:
             ia.dar_passagem(parar)

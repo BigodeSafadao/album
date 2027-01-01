@@ -49,7 +49,7 @@
     const p = e.progresso, pr = e.previsao || { etapas: [] };
     let titulo = NOMES.fase[e.pausado ? "pausado" : p.fase] || p.fase;
     if (!e.exiftool_ok) titulo = "ExifTool não encontrado: leitura parada";
-    const comTotal = ["processando", "miniaturas", "videos", "relendo", "ia", "rostos", "texto"].includes(p.fase) && p.total;
+    const comTotal = ["processando", "miniaturas", "videos", "relendo", "ia", "rostos", "texto", "detalhes", "de_perto"].includes(p.fase) && p.total;
     const trabalhando = p.fase !== "parado" || e.arquivos_pendentes > 0;
     if (p.fase === "parado" && e.arquivos_pendentes) titulo = `${numero(e.arquivos_pendentes)} arquivo(s) aguardando (HD desconectado?)`;
     // As 4 etapas, com o que já foi feito em cada uma.

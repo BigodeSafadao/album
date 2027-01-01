@@ -13,6 +13,7 @@
       if (!pasta || !s.download.rodando) pasta = s.pasta_modelos;
       const ocupado = s.download.rodando || (s.ligada && ((s.modelo.pronto && s.fotos.feitas + s.fotos.erros < s.fotos.total)
         || (s.rostos_ligado && s.modelo_rostos.pronto && s.rostos.feitas < s.rostos.total)
+        || (s.modelo.pronto && s.partes.feitas < s.partes.total)
         || (s.texto_ligado && s.modelo_texto.pronto && s.textos.feitas < s.textos.total)));
       clearTimeout(timer);
       timer = setTimeout(carregar, ocupado ? 1500 : 8000);
@@ -103,11 +104,18 @@
           <div class="meta" style="margin-top:10px">Pessoas: {numero(r.feitas)} de {numero(r.total)} fotos olhadas · {numero(r.rostos)} rostos · {numero(r.pessoas)} pessoas</div>
           <div class="progresso"><div style="width:{pct(r.feitas, r.total).toFixed(1)}%"></div></div>
         {/if}
+        <div class="meta" style="margin-top:10px">Detalhes: {numero(s.partes.feitas)} de {numero(s.partes.total)} fotos olhadas por partes (acha objetos pequenos)</div>
+        <div class="progresso"><div style="width:{pct(s.partes.feitas, s.partes.total).toFixed(1)}%"></div></div>
+        {#if s.rostos_ligado && s.modelo_rostos.pronto}
+          <div class="meta" style="margin-top:10px">Rostos de perto: {numero(s.de_perto.feitas)} de {numero(s.de_perto.total)} fotos (os pequenos ou meio tapados que passaram)</div>
+          <div class="progresso"><div style="width:{pct(s.de_perto.feitas, s.de_perto.total).toFixed(1)}%"></div></div>
+        {/if}
         {#if s.texto_ligado && s.modelo_texto.pronto}
           {@const t = s.textos}
           <div class="meta" style="margin-top:10px">Texto: {numero(t.feitas)} de {numero(t.total)} fotos lidas · {numero(t.com_texto)} com texto (prints e documentos)</div>
           <div class="progresso"><div style="width:{pct(t.feitas, t.total).toFixed(1)}%"></div></div>
         {/if}
+        <p class="meta">Tudo o que a IA já leu fica guardado: fechar ou atualizar o app não apaga nada.</p>
         <div class="acoes" style="justify-content:flex-start">
           {#if f.feitas}<button class="btn" onclick={() => ir("explorar")}><Icone nome="busca" tamanho={18} />Experimentar a busca</button>{/if}
           {#if s.rostos_ligado && s.rostos.pessoas}<button class="btn sec" onclick={() => ir("pessoas")}><Icone nome="pessoa" tamanho={18} />Ver as pessoas</button>{/if}

@@ -48,7 +48,7 @@ log = logging.getLogger(__name__)
 INTERVALO_MONITOR = 5.0
 ESPERA_VIGIA = 4.0
 REVARRER_A_CADA_HORAS = 6
-TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto"}
+TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto"}
 ESPERA_TELA_CHEIA = 15.0
 
 
@@ -57,6 +57,8 @@ class Motor:
                  vigiar_pastas: bool = True, pasta_backup_extra: Path | None = None):
         self.pastas = pastas
         self.pasta_backup_extra = pasta_backup_extra
+        # Trabalhos de horas (texto, detalhes) dão a vez quando chega algo mais urgente: foto nova, "é a mesma pessoa"...
+        self._ceder, self._prioridade_atual = False, 99
         self.detector = detector or detectar_unidades
         self.vigiar_pastas = vigiar_pastas
         # Duas conexões: uma só do trabalho pesado (sem trava, só a thread de
@@ -106,7 +108,8 @@ class Motor:
             for b in self.con.execute("SELECT id FROM bibliotecas WHERE ativa = 1").fetchall():
                 self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
         with self.trava:             # fila guardada por uma versão anterior à 0.10.1: entra na ordem nova
-            self.con.execute("DELETE FROM tarefas WHERE status = 'pendente' AND tipo IN ('gerar_miniaturas', 'preparar_videos')")
+            self.con.execute("DELETE FROM tarefas WHERE status = 'pendente' AND tipo IN "
+                             "('gerar_miniaturas', 'preparar_videos', 'texto')")
         self.enfileirar("processar_pendentes", {})
         self._enfileirar_etapa2()
         self.enfileirar("lixeira_automatica", {}, prioridade=-3)
@@ -149,8 +152,8 @@ class Motor:
         self.enfileirar("gerar_miniaturas", {"quais": "fotos"}, prioridade=-1)
         if carregar_config(self.pastas).get("ia_ligada"):
             self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
-        self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-4)
-        self.enfileirar("preparar_videos", {}, prioridade=-6)
+        self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-5)
+        self.enfileirar("preparar_videos", {}, prioridade=-7)
 
     @property
     def codificadores(self) -> set[str]:
@@ -180,6 +183,8 @@ class Motor:
             cur = self.con.execute(
                 "INSERT INTO tarefas (tipo, dados, prioridade) VALUES (?, ?, ?)", (tipo, texto, prioridade)
             )
+        if prioridade > self._prioridade_atual:
+            self._ceder = True
         self.acordar.set()
         return cur.lastrowid
 
@@ -221,6 +226,7 @@ class Motor:
                 self.acordar.wait(5.0)
                 self.acordar.clear()
                 continue
+            self._ceder, self._prioridade_atual = False, tarefa["prioridade"]
             self.tarefa_atual = {"id": tarefa["id"], "tipo": tarefa["tipo"], "dados": json.loads(tarefa["dados"])}
             pesada = tarefa["tipo"] in TAREFAS_PESADAS
             if pesada and self.tela_cheia():
@@ -260,13 +266,15 @@ class Motor:
         self.parar.wait(ESPERA_TELA_CHEIA)
         self.esperando_tela_cheia = False
 
-    def _parada(self, pesada: bool = False) -> threading.Event:
+    def _parada(self, pesada: bool = False, cede: bool = False) -> threading.Event:
         """Evento que fica 'ligado' quando é preciso parar (fechar o app, pausar ou jogo em tela cheia)."""
         motor = self
 
         class _Combinado(threading.Event):
             def is_set(self_inner) -> bool:  # noqa: N805
                 if motor.parar.is_set() or motor.pausado.is_set():
+                    return True
+                if cede and motor._ceder:
                     return True
                 return pesada and motor.tela_cheia()
 
@@ -308,7 +316,7 @@ class Motor:
             log.info("Processamento (%s): %s", "vídeos" if videos else "fotos", resumo)
             if not videos or resumo["processados"] or resumo["erros"]:
                 self._enfileirar_etapa2()
-                self.enfileirar("processar_pendentes", {"quais": "videos"}, prioridade=-5)
+                self.enfileirar("processar_pendentes", {"quais": "videos"}, prioridade=-6)
         elif tipo == "reler_metadados":
             if not self.exiftool:
                 return
@@ -330,7 +338,7 @@ class Motor:
                 if config.get("ia_rostos", True) is not False and ia.modelo_pronto(config, ia.ROSTOS):
                     self.enfileirar("rostos", {}, prioridade=-2)
                 if ia.texto_ligado(config) and ia.texto_pronto(config):
-                    self.enfileirar("texto", {}, prioridade=-3)
+                    self.enfileirar("texto", {}, prioridade=-4)
                 return
             resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=self.progresso,
                                   parar=self._parada(pesada=True))
@@ -339,8 +347,27 @@ class Motor:
             if config.get("ia_rostos", True) is not False and ia.modelo_pronto(config, ia.ROSTOS):
                 self.enfileirar("rostos", {}, prioridade=-2)
             if ia.texto_ligado(config) and ia.texto_pronto(config):
-                self.enfileirar("texto", {}, prioridade=-3)
+                self.enfileirar("texto", {}, prioridade=-4)
             self.enfileirar("ia_sugestoes", {}, prioridade=-2)
+            self.enfileirar("ia_partes", {}, prioridade=-3)
+        elif tipo == "ia_partes":
+            from galeria import detalhes, ia
+            if not config.get("ia_ligada") or not ia.modelo_pronto(config):
+                return
+            resumo = detalhes.ler_partes(con, config, self.pastas.miniaturas, progresso=self.progresso,
+                                         parar=self._parada(pesada=True, cede=True))
+            if resumo["feitas"] or resumo["erros"]:
+                log.info("IA (detalhes): %s", resumo)
+        elif tipo == "rostos_de_perto":
+            from galeria import ia, rostos
+            if not config.get("ia_ligada") or config.get("ia_rostos", True) is False \
+                    or not ia.modelo_pronto(config, ia.ROSTOS):
+                return
+            resumo = rostos.ler_de_perto(con, config, self.pastas.miniaturas, progresso=self.progresso,
+                                         parar=self._parada(pesada=True, cede=True))
+            if resumo["fotos"] or resumo["erros"]:
+                log.info("IA (rostos de perto): %s", resumo)
+                self.enfileirar("agrupar_rostos", {}, prioridade=-2)
         elif tipo == "ia_sugestoes":
             # Deixa prontas as buscas sugeridas em Explorar (só na primeira vez; depois ficam guardadas).
             from galeria import ia
@@ -360,7 +387,7 @@ class Motor:
             if not config.get("ia_ligada") or not ia.texto_ligado(config) or not ia.texto_pronto(config):
                 return
             resumo = texto.ler_textos(con, config, self.pastas.miniaturas, progresso=self.progresso,
-                                      parar=self._parada(pesada=True))
+                                      parar=self._parada(pesada=True, cede=True))
             if resumo["fotos"] or resumo["erros"]:
                 log.info("IA (texto): %s", resumo)
         elif tipo == "rostos":
@@ -373,6 +400,7 @@ class Motor:
             if resumo["fotos"] or resumo["erros"]:
                 log.info("IA (rostos): %s", resumo)
             self.enfileirar("agrupar_rostos", {}, prioridade=-2)
+            self.enfileirar("rostos_de_perto", {}, prioridade=-3)
         elif tipo == "agrupar_rostos":
             from galeria import rostos
             r = rostos.agrupar(con)
@@ -654,7 +682,7 @@ class Motor:
 
 # Quanto o app costuma fazer por segundo em cada fase (aprende enquanto trabalha).
 RITMO_INICIAL = {"varrendo": 400.0, "processando": 15.0, "miniaturas": 8.0, "videos": 0.05, "relendo": 30.0,
-                 "ia": 10.0, "rostos": 5.0, "texto": 2.0}
+                 "ia": 10.0, "rostos": 5.0, "texto": 0.6, "detalhes": 1.5, "de_perto": 1.5}
 
 
 class Ritmo:

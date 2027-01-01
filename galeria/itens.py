@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from galeria import ia
+from galeria import detalhes, ia
 
 MINIMO_EXEMPLOS = 3        # com menos que isso só há fila de revisão; nada entra no item sozinho
 PESO_NAO = 0.6
@@ -29,8 +29,9 @@ def _media_dos_maiores(s: np.ndarray, k: int) -> np.ndarray:
     return np.sort(s, axis=1)[:, -k:].mean(axis=1)
 
 
-def avaliar(ids: np.ndarray, matriz: np.ndarray, resp: dict[int, int]) -> dict:
-    """-> {auto: ids que entram sozinhos (melhor primeiro), duvidas: ids para revisar, lidos: exemplos com vetor}."""
+def avaliar(ids: np.ndarray, matriz: np.ndarray, resp: dict[int, int], partes: tuple | None = None) -> dict:
+    """-> {auto: ids que entram sozinhos (melhor primeiro), duvidas: ids para revisar, lidos: exemplos com vetor}.
+    partes = (ids, partes de cada foto): a nota passa a contar também a parte que mais parece com os exemplos."""
     vazio = {"auto": [], "duvidas": [], "lidos": 0}
     if not len(ids):
         return vazio
@@ -40,7 +41,8 @@ def avaliar(ids: np.ndarray, matriz: np.ndarray, resp: dict[int, int]) -> dict:
     if not len(sim):
         return vazio
     # Tira o que todas as fotos têm em comum: sobra o que faz cada uma ser diferente.
-    x = matriz - matriz.mean(axis=0, keepdims=True) if len(ids) >= 20 else matriz
+    media = matriz.mean(axis=0, keepdims=True) if len(ids) >= 20 else None
+    x = matriz - media if media is not None else matriz
     x = x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-6)
 
     s_sim = x @ x[sim].T
@@ -49,7 +51,20 @@ def avaliar(ids: np.ndarray, matriz: np.ndarray, resp: dict[int, int]) -> dict:
     s_sim[sim, np.arange(len(sim))] = -1.0 if len(sim) > 1 else 0.0
     if s_nao is not None:
         s_nao[nao, np.arange(len(nao))] = 0.0
-    nota = _media_dos_maiores(s_sim, 3 if len(sim) > 3 else max(1, len(sim) - 1))
+    k = 3 if len(sim) > 3 else max(1, len(sim) - 1)
+    nota = _media_dos_maiores(s_sim, k)
+    if partes is not None and media is not None and len(partes[0]) >= detalhes.MINIMO and len(sim) > 1:
+        em_ids, nas_partes = detalhes.posicoes(ids, partes[0])
+        if len(em_ids) >= detalhes.MINIMO:
+            # Até 60 exemplos, espalhados, para continuar rápido.
+            usa = np.unique(np.linspace(0, len(sim) - 1, min(len(sim), 60)).astype(int))
+            s_p = detalhes.melhor_parte(partes[1], x[sim[usa]].astype(np.float32), _media_das_partes(partes[1]))[nas_partes]
+            linha = {int(i): j for j, i in enumerate(em_ids)}
+            for col, u in enumerate(usa):                    # nem pela parte um exemplo dá nota a si mesmo
+                if int(sim[u]) in linha:
+                    s_p[linha[int(sim[u])], col] = -1.0
+            p = _media_dos_maiores(s_p, min(k, max(1, len(usa) - 1)))
+            nota[em_ids] = (nota[em_ids] + detalhes.na_mesma_regua(p, nota[em_ids])) / 2
     if s_nao is not None:
         nota = nota - PESO_NAO * np.clip(_media_dos_maiores(s_nao, 2), 0, None)
 
@@ -79,6 +94,12 @@ def avaliar(ids: np.ndarray, matriz: np.ndarray, resp: dict[int, int]) -> dict:
     return {"auto": auto, "duvidas": [int(ids[i]) for i in perto[:MAXIMO_DUVIDAS]], "lidos": len(sim)}
 
 
+def _media_das_partes(matriz: np.ndarray) -> np.ndarray:
+    """O que as partes têm em comum (uma amostra basta)."""
+    v = matriz[:: max(1, len(matriz) // 2000)].astype(np.float32).reshape(-1, matriz.shape[2])
+    return (v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6)).mean(axis=0)
+
+
 _cache: dict[int, tuple] = {}
 
 
@@ -89,11 +110,12 @@ def resultado(con, item_id: int) -> dict:
                               (item_id,)).fetchone())
     talvez = [r[0] for r in con.execute("SELECT midia_id FROM item_talvez WHERE item_id = ? ORDER BY rowid", (item_id,))]
     marca = (marca, tuple(talvez))
-    assinatura = (ia.INDICE.assinatura, marca)
+    partes = detalhes.PARTES_NA_MEMORIA.carregar(con)
+    assinatura = (ia.INDICE.assinatura, detalhes.PARTES_NA_MEMORIA.assinatura, marca)
     if item_id in _cache and _cache[item_id][0] == assinatura:
         return _cache[item_id][1]
     resp = respostas(con, item_id)
-    r = avaliar(np.asarray(ids), matriz, resp)
+    r = avaliar(np.asarray(ids), matriz, resp, partes)
     r["confirmadas"] = [m for m, s in resp.items() if s]
     fora = set(talvez)                         # "?": nem entra sozinha nem volta para a fila rápida
     r["auto"], r["duvidas"] = [i for i in r["auto"] if i not in fora], [i for i in r["duvidas"] if i not in fora]

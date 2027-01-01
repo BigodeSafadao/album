@@ -37,7 +37,7 @@ from galeria.config import Pastas, carregar_config, obter_pastas, salvar_config
 from galeria.geracao import caminho_disponivel
 from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_video, gerar_miniaturas
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
-from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, ia, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
+from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
@@ -49,7 +49,7 @@ from galeria.unidades import UnidadeDetectada, cadastrar_unidade, detectar_unida
 log = logging.getLogger(__name__)
 
 PASTA_WEB = Path(__file__).parent / "web"
-VERSAO_API = 16
+VERSAO_API = 17
 COOKIE_TRANCADA = "album_trancada"
 # Este pedido veio de quem abriu a pasta trancada com a senha? (vale só durante o pedido)
 DESBLOQUEADO: contextvars.ContextVar[bool] = contextvars.ContextVar("desbloqueado", default=False)
@@ -2689,6 +2689,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             c = ia.contar(e.con)
             cr = rostos_mod.contar(e.con)
             ct = texto_mod.contar(e.con)
+            cp, cd = detalhes_mod.contar(e.con), rostos_mod.contar_de_perto(e.con)
         try:
             lista = ia.provedores()
             onde = "placa de vídeo (DirectML)" if "DmlExecutionProvider" in lista and config.get("ia_placa", True) \
@@ -2704,7 +2705,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 "texto_ligado": ia.texto_ligado(config),
                 "modelo_texto": {"nome": "PP-OCRv5 (latin)", "pronto": ia.texto_pronto(config),
                                  "bytes": ia.TEXTO_DET["bytes"] + ia.TEXTO_REC["bytes"]},
-                "textos": ct,
+                "textos": ct, "partes": cp, "de_perto": cd,
                 "faltam_bytes": sum(m["bytes"] for m in ia.modelos_necessarios(config) if not ia.modelo_pronto(config, m)),
                 "onde": onde, "fotos": c, "rostos": cr, "download": ia_estado["download"].como_dict()}
 
@@ -2737,7 +2738,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             config["ia_texto"] = pedido.texto
         salvar_config(e.pastas, config)
         if config.get("ia_ligada") and ia.texto_ligado(config) and ia.texto_pronto(config):
-            e.motor.enfileirar("texto", {}, prioridade=-3)
+            e.motor.enfileirar("texto", {}, prioridade=-4)
         if config.get("ia_ligada") and ia.modelo_pronto(config):
             e.motor.enfileirar("ia", {}, prioridade=-2)
         if config.get("ia_ligada") and config.get("ia_rostos", True) is not False and ia.modelo_pronto(config, ia.ROSTOS):
@@ -2763,7 +2764,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 if carregar_config(e.pastas).get("ia_ligada"):
                     e.motor.enfileirar("ia", {}, prioridade=-2)
                     e.motor.enfileirar("rostos", {}, prioridade=-2)
-                    e.motor.enfileirar("texto", {}, prioridade=-3)
+                    e.motor.enfileirar("texto", {}, prioridade=-4)
             except ia.Cancelado:
                 d.fase, d.mensagem = "cancelado", "Download parado. Da próxima vez continua de onde parou."
             except Exception as erro:  # noqa: BLE001
@@ -2800,7 +2801,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         if not clip_pronto:
             raise HTTPException(409, "Baixe os modelos de IA em Ferramentas → Inteligência artificial.")
         with e.trava:
-            assinatura = (ia.INDICE.carregar(e.con) and ia.INDICE.assinatura, texto_mod.assinatura(e.con),
+            detalhes_mod.PARTES_NA_MEMORIA.carregar(e.con)
+            assinatura = (ia.INDICE.carregar(e.con) and ia.INDICE.assinatura, detalhes_mod.PARTES_NA_MEMORIA.assinatura, texto_mod.assinatura(e.con),
                           json.dumps(ia.ajuste_busca(config), sort_keys=True))
         cache = ia_estado["resultados"]
         if fonte in cache and cache[fonte][0] == assinatura:
@@ -2819,11 +2821,13 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 raise HTTPException(500, f"A IA não conseguiu ler o texto: {erro}")
             with e.trava:
                 ids_todos, notas = ia.INDICE.todas_as_notas(e.con, vetor)
+                inteira = float(notas.max()) if len(notas) else None
+                notas = detalhes_mod.notas_da_busca(e.con, ids_todos, notas, vetor)
                 ids_texto = texto_mod.buscar(e.con, valor)
             # Fotos com essas palavras ESCRITAS (prints, documentos) vêm primeiro; depois as que a IA acha que
             # mostram aquilo (só as que se destacam da biblioteca).
             ja = set(ids_texto)
-            ids = ids_texto + [i for i in ia.cortar_busca(ids_todos, notas, ajuste, ia.MAX_RESULTADOS) if i not in ja]
+            ids = ids_texto + [i for i in ia.cortar_busca(ids_todos, notas, ajuste, ia.MAX_RESULTADOS, inteira) if i not in ja]
         elif tipo == "parecidas" and valor.isdigit() and int(valor) < 2 ** 63:
             with e.trava:
                 linha = e.con.execute("SELECT vetor FROM ia_vetores WHERE midia_id = ? AND modelo = ? AND vetor IS NOT NULL",

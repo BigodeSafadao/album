@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## 0.12.0 — a IA olha os detalhes
+
+- **Detalhes**: além da foto inteira, a IA olha cada foto em 5 partes ampliadas. A busca e os seus itens passam a achar
+  objetos pequenos ou no canto. Em 1.000 fotos públicas rotuladas, o acerto da busca foi de 0,757 para 0,807, e só nos
+  objetos pequenos de 0,337 para 0,407.
+- **Rostos de perto**: procura de novo os rostos pequenos, de lado ou meio tapados que passaram na primeira vez. Só
+  acrescenta: os rostos já achados e o que você ensinou não mudam.
+- **Texto**: lê primeiro as fotos com cara de print, documento ou placa (o app aprende isso com as que já leu). Nenhuma
+  fica de fora, só muda a ordem.
+- Os trabalhos longos dão a vez: foto nova e o que você ensina em Pessoas entram na hora, sem esperar a fila acabar.
+- Nada do que já foi lido é refeito. O andamento de cada etapa aparece em Ferramentas → Inteligência artificial.
+
 ## 0.11.0 — ensinar quem é quem, "Não sei" e busca que não trava
 
 - **Pessoas → Juntar**: clique em todas que são a mesma pessoa e junte de uma vez. A IA aprende esses rostos (de lado,

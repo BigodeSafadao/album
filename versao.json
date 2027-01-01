@@ -1,11 +1,11 @@
 {
-  "versao": "0.11.0",
-  "tag": "v0.11.0",
+  "versao": "0.12.0",
+  "tag": "v0.12.0",
   "data": "2026-12-31",
   "notas": [
-    "Pessoas: junte várias de uma vez, confira “São a mesma?” e diga “Quem é?” em qualquer foto.",
-    "Botão “Não sei”: guarda a foto em “Em dúvida” para você olhar com calma, grande e com zoom.",
-    "A busca não trava mais ao trocar de palavra, volta ao Explorar quando você apaga, e ficou mais rápida.",
-    "A análise da IA continua guardada: nada é lido de novo."
+    "A IA agora olha cada foto também por partes: a busca e os seus itens acham objetos pequenos.",
+    "Procura de perto os rostos pequenos, de lado ou meio tapados que passaram.",
+    "O texto é lido primeiro nos prints e documentos.",
+    "O que você ensina em Pessoas vale na hora, sem esperar a fila. Nada do que já foi lido é refeito."
   ]
 }

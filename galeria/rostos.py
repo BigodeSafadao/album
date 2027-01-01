@@ -233,8 +233,115 @@ def ler_rostos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=
                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""", rostos)
             con.executemany("""INSERT INTO ia_rostos_lidos (midia_id, modelo, quantos, erro) VALUES (?, ?, ?, ?)
                                ON CONFLICT (midia_id) DO UPDATE SET modelo = excluded.modelo, quantos = excluded.quantos,
-                                   erro = excluded.erro, feito_em = datetime('now', 'localtime')""", lidos)
+                                   de_perto = 0, erro = excluded.erro, feito_em = datetime('now', 'localtime')""", lidos)
             con.execute("COMMIT")
+        if progresso is not None:
+            progresso.feitos += len(lidos)
+            progresso.atual = f"{progresso.feitos} de {progresso.total}"
+        if parar is not None and parar.is_set():
+            from galeria.varredura import Interrompido
+            raise Interrompido()
+    return resumo
+
+
+# ============================================================================ procurar de novo, de perto (v0.12.0)
+
+NOTA_DE_PERTO = 0.6        # nos pedaços ampliados; abaixo disso, metade do que aparece não é rosto
+
+
+def _iou(a, b) -> float:
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return w * h / max((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h, 1e-9)
+
+
+def detectar_de_perto(detector, img, ja: list) -> list:
+    """Rostos que passaram na primeira vez (pequenos, de lado, meio tapados): procura na foto inteira com nota menor e em
+    4 pedaços ampliados. ja: caixas já conhecidas (x1, y1, x2, y2)."""
+    from galeria.detalhes import recortes
+    W, H = img.size
+    achados = list(detector.detectar(img, NOTA_DE_PERTO))
+    pedacos = recortes(img)[:4]
+    a, b = pedacos[0].size
+    for (x, y), pedaco in zip([(0, 0), (W - a, 0), (0, H - b), (W - a, H - b)], pedacos):
+        for caixa, nota, pontos in detector.detectar(pedaco, NOTA_DE_PERTO):
+            c = caixa + np.array([x, y, x, y], dtype=np.float32)
+            # Rosto cortado pela borda do pedaço: o pedaço vizinho (ou a foto inteira) mostra ele completo.
+            if (x and c[0] < x + 3) or (y and c[1] < y + 3) or (x + a < W and c[2] > x + a - 3) or (y + b < H and c[3] > y + b - 3):
+                continue
+            achados.append((c, nota, pontos + np.array([x, y], dtype=np.float32)))
+    novos, caixas = [], list(ja)
+    for caixa, nota, pontos in sorted(achados, key=lambda r: -r[1]):
+        if min(caixa[2] - caixa[0], caixa[3] - caixa[1]) < MENOR_LADO or any(_iou(caixa, c) > 0.3 for c in caixas):
+            continue
+        caixas.append(caixa)
+        novos.append((caixa, nota, pontos))
+    return novos
+
+
+def _falta_de_perto(con) -> list:
+    return con.execute(
+        """SELECT m.id, m.hash, l.quantos FROM midias m JOIN ia_rostos_lidos l ON l.midia_id = m.id AND l.modelo = ?
+           WHERE l.de_perto = 0 AND l.erro IS NULL AND m.miniatura_status = 'ok' AND m.na_lixeira_em IS NULL AND m.tipo <> 'video'
+           ORDER BY m.data_local DESC, m.id DESC""", (ia.ROSTOS["nome"],)).fetchall()
+
+
+def contar_de_perto(con) -> dict:
+    r = con.execute(
+        """SELECT COUNT(*), COALESCE(SUM(l.de_perto), 0) FROM midias m JOIN ia_rostos_lidos l ON l.midia_id = m.id AND l.modelo = ?
+           WHERE l.erro IS NULL AND m.miniatura_status = 'ok' AND m.na_lixeira_em IS NULL AND m.tipo <> 'video'""",
+        (ia.ROSTOS["nome"],)).fetchone()
+    return {"total": r[0], "feitas": r[1]}
+
+
+def ler_de_perto(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=None) -> dict:
+    """Só ACRESCENTA rostos: os que já existem (e o que você ensinou sobre eles) não mudam."""
+    from galeria import detalhes
+    resumo = {"fotos": 0, "rostos": 0, "erros": 0}
+    fila = _falta_de_perto(con)
+    if not fila:
+        return resumo
+    # Primeiro as fotos em que é mais provável haver gente.
+    rotulos = {r[0]: r[1] > 0 for r in con.execute("SELECT midia_id, quantos FROM ia_rostos_lidos WHERE erro IS NULL")}
+    notas = detalhes.prever(con, rotulos, [r["id"] for r in fila]) or {}
+    fila.sort(key=lambda r: -notas.get(r["id"], 0.0))
+    base = ia.pasta_do_modelo(config, ia.ROSTOS)
+    placa = config.get("ia_placa", True) is not False
+    detector = Detector(base / "detection" / "model.onnx", placa)
+    reconhecedor = Reconhecedor(base / "recognition" / "model.onnx", placa)
+    log.info("IA: procurando de perto os rostos que passaram (%s).", ia.nome_provedor(detector.sessao))
+    c = contar_de_perto(con)
+    if progresso is not None:
+        progresso.fase, progresso.feitos, progresso.total = "de_perto", c["feitas"], c["total"]
+    for ini in range(0, len(fila), LOTE):
+        rostos, lidos = [], []
+        for r in fila[ini:ini + LOTE]:
+            ia.dar_passagem(parar)
+            if parar is not None and parar.is_set():
+                break
+            try:
+                img = imagem_da_midia(pasta_miniaturas, r["hash"]).convert("RGB")
+                w, h = img.size
+                ja = [(x * w, y * h, (x + lw) * w, (y + lh) * h) for x, y, lw, lh in con.execute(
+                    "SELECT x, y, w, h FROM rostos WHERE midia_id = ? AND w > 0", (r["id"],))]
+                for caixa, nota, pontos in detectar_de_perto(detector, img, ja):
+                    v = reconhecedor.vetor(alinhar(img, pontos))
+                    x1, y1 = max(0.0, float(caixa[0])), max(0.0, float(caixa[1]))
+                    x2, y2 = min(float(w), float(caixa[2])), min(float(h), float(caixa[3]))
+                    rostos.append((r["id"], x1 / w, y1 / h, (x2 - x1) / w, (y2 - y1) / h, float(nota),
+                                   v.astype(np.float16).tobytes(), ia.ROSTOS["nome"]))
+                resumo["fotos"] += 1
+            except Exception:  # noqa: BLE001 (a primeira leitura continua valendo)
+                resumo["erros"] += 1
+            lidos.append((r["id"],))
+        if lidos:
+            con.execute("BEGIN IMMEDIATE")
+            # (a foto pode ter sido apagada do app enquanto isso)
+            con.executemany("""INSERT INTO rostos (midia_id, x, y, w, h, nota, vetor, modelo)
+                               SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE EXISTS (SELECT 1 FROM midias WHERE id = ?1)""", rostos)
+            con.executemany("UPDATE ia_rostos_lidos SET de_perto = 1 WHERE midia_id = ?", lidos)
+            con.execute("COMMIT")
+            resumo["rostos"] += len(rostos)
         if progresso is not None:
             progresso.feitos += len(lidos)
             progresso.atual = f"{progresso.feitos} de {progresso.total}"

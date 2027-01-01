@@ -141,8 +141,9 @@ def vetor_da_busca(config: dict, texto: str, ajuste: dict):
     return _normalizar(v_en + v_pt), ingles
 
 
-def cortar_busca(ids, notas, ajuste: dict, maximo: int = 300) -> list[int]:
-    """Ids (melhor primeiro) que se destacam da biblioteca para esta busca. ids/notas: TODAS as fotos."""
+def cortar_busca(ids, notas, ajuste: dict, maximo: int = 300, melhor_inteira: float | None = None) -> list[int]:
+    """Ids (melhor primeiro) que se destacam da biblioteca para esta busca. ids/notas: TODAS as fotos.
+    melhor_inteira: a maior nota sem contar as partes (é ela que diz se a busca é "forte")."""
     import numpy as np
     if not len(ids):
         return []
@@ -150,7 +151,7 @@ def cortar_busca(ids, notas, ajuste: dict, maximo: int = 300) -> list[int]:
     media, desvio = float(notas.mean()), float(notas.std()) or 1e-6
     ordem = np.argsort(-notas)
     melhor = float(notas[ordem[0]])
-    if melhor >= float(ajuste.get("forte", 9)):
+    if (melhor if melhor_inteira is None else melhor_inteira) >= float(ajuste.get("forte", 9)):
         linha = max(media + float(ajuste["z_forte"]) * desvio, melhor - float(ajuste["faixa_forte"]))
     else:
         linha = max(media + float(ajuste["z"]) * desvio, melhor - float(ajuste["faixa"]))
