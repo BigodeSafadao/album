@@ -280,6 +280,26 @@ def ligar_bandeja(app, url: str, pastas, encerrar):
     return b if b.ligar() else None
 
 
+def velocidade_total() -> bool:
+    """O Windows põe programas sem janela no "modo de eficiência" (processador devagar). O motor não tem janela: pede para ficar
+    de fora, senão a IA leva várias vezes mais tempo."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Estado(ctypes.Structure):
+            _fields_ = [("versao", wintypes.ULONG), ("controle", wintypes.ULONG), ("estado", wintypes.ULONG)]
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        e = Estado(1, 1, 0)                         # controlar a velocidade de execução (1) → sem freio (0)
+        return bool(k.SetProcessInformation(k.GetCurrentProcess(), 4, ctypes.byref(e), ctypes.sizeof(e)))
+    except Exception:  # noqa: BLE001 (Windows antigo: segue como antes)
+        return False
+
+
 def vigiar_janela(app, servidor, log, pastas=None) -> None:
     """Sem janela preta, o motor desliga quando a janela do app é fechada: a tela mantém aberta a conexão
     "/api/vida"; sem nenhuma por 45 s seguidos (tempo para recarregar a página ou o PC voltar da suspensão:
@@ -357,6 +377,7 @@ def main() -> int:
         if not discreto:
             abrir_janela(f"http://127.0.0.1:{preferida}/", pastas)
         return 0
+    velocidade_total()
     porta = porta_livre(preferida)
     url = f"http://127.0.0.1:{porta}/"
 

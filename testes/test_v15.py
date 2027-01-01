@@ -47,7 +47,7 @@ def test_amplia_sem_emendas_e_sem_mudar_as_cores():
     r = np.asarray(aprimorar.ampliar(img, sessao, passos.append)).astype(int)
     assert r.shape == (1200, 1680, 3) and passos[-1] == 1.0
     col = r.mean(axis=(0, 2))
-    assert abs(np.diff(col)).max() < 3                                   # a divisa dos blocos (1024) não aparece
+    assert abs(np.diff(col)).max() < 3                                   # a divisa dos blocos (1536) não aparece
     assert np.abs(r[2::4, 2::4] - np.asarray(img)).mean() < 4
     final = aprimorar.aprimorar(img, [(.3, .3, .2, .3)], sessao)
     assert final.size == (1680, 1200)
@@ -140,7 +140,7 @@ def test_placa_escolhida_so_se_for_mais_rapida(monkeypatch):
     import onnxruntime as ort
     m = aprimorar._Motor()
     monkeypatch.setattr(ort, "get_available_providers", lambda: ["DmlExecutionProvider", "CPUExecutionProvider"])
-    monkeypatch.setattr(m, "_abrir", lambda placa, devagar: "P" if placa else "C")
+    monkeypatch.setattr(m, "_abrir", lambda placa, devagar, fios=None: "P" if placa else "C")
     for tp, tc, certo in ((.1, 1, "placa de vídeo"), (2, 1, "processador"), (float("inf"), 1, "processador")):
         m.placa, m.sessoes = None, {}
         monkeypatch.setattr(m, "_tempo", lambda s, tp=tp, tc=tc: tp if s == "P" else tc)

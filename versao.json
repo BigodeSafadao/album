@@ -1,10 +1,9 @@
 {
-  "versao": "0.15.0",
-  "tag": "v0.15.0",
+  "versao": "0.15.1",
+  "tag": "v0.15.1",
   "data": "2027-01-01",
   "notas": [
-    "Aprimorar com IA: abra uma foto e clique na varinha (ou Q). Mais resolução, menos granulado, luz e contraste melhores. A original não muda.",
-    "Com a janela fechada, o app aprimora as outras fotos aos poucos, por ordem de chegada. A foto que você pedir passa na frente.",
-    "Receber pela internet: a base para o celular mandar fotos sem cabo está em Ferramentas, desligada."
+    "Aprimorar com IA mais rápido no processador.",
+    "O Windows não freia mais o trabalho do app quando a janela está fechada."
   ]
 }

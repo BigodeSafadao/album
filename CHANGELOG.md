@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.15.1 — aprimorar mais rápido
+
+- O modelo foi reescrito com operações equivalentes e mais rápidas, e o app mede quantos núcleos dão o melhor tempo em cada PC.
+- O motor do app pede ao Windows para ficar fora do "modo de eficiência", que freia programas sem janela.
+
 ## 0.15.0 — aprimorar com IA e base para receber do celular
 
 - **Aprimorar com IA**: botão da varinha na foto aberta (atalho Q). Resolução até 4K, menos granulado e serrilhado, luz e contraste

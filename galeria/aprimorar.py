@@ -32,7 +32,7 @@ MODELO = Path(__file__).parent / "dados" / "aprimorar.onnx"
 ESCALA = 4
 LADO_ALVO = 4096
 ENTRADA_MAX_MP = 3.0               # foto maior entra reduzida: a IA trabalha na estrutura, e o detalhe fino vem da original
-BLOCO, MARGEM = 256, 24
+BLOCO, MARGEM = 384, 16
 LIMITE_GB = 20
 FOLGA_DISCO = 15 * 1024 ** 3
 ESPERA_DEPOIS = 60                 # segundos parado depois de uma foto pedida, antes de voltar às outras
@@ -57,8 +57,20 @@ class _Motor:
         self.sessoes: dict[bool, object] = {}
         self.placa: bool | None = None
         self.usado = 0.0
+        self.fios: int | None = None                # quantos núcleos dão o melhor tempo neste PC (medido uma vez)
+        self.medidas: dict[str, float] = {}
 
-    def _abrir(self, placa: bool, devagar: bool):
+    def _melhor_numero_de_fios(self) -> int:
+        """Mais núcleos nem sempre é mais rápido (núcleos lentos, memória disputada): mede e fica com o melhor."""
+        n = os.cpu_count() or 2
+        if self.fios is None:
+            opcoes = sorted({n, max(1, n * 2 // 3), max(1, n // 2), max(1, n // 3)}, reverse=True)
+            self.medidas.update({str(f): self._tempo(self._abrir(False, False, f)) for f in opcoes})
+            self.fios = min(opcoes, key=lambda f: self.medidas[str(f)] * (1.03 if f == n else 1))
+            log.info("Aprimorar: segundos por bloco com cada número de núcleos: %s → %s", {k: round(v, 2) for k, v in self.medidas.items()}, self.fios)
+        return self.fios
+
+    def _abrir(self, placa: bool, devagar: bool, fios: int | None = None):
         import onnxruntime as ort
         o = ort.SessionOptions()
         o.log_severity_level = 3
@@ -66,12 +78,13 @@ class _Motor:
             o.enable_mem_pattern = False
             o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             return ort.InferenceSession(str(MODELO), sess_options=o, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
+        o.intra_op_num_threads = fios or self._melhor_numero_de_fios()
         if devagar:                                 # segundo plano: deixa metade do processador livre para você
-            o.intra_op_num_threads = max(1, (os.cpu_count() or 2) // 2)
+            o.intra_op_num_threads = min(o.intra_op_num_threads, max(1, (os.cpu_count() or 2) // 2))
         return ort.InferenceSession(str(MODELO), sess_options=o, providers=["CPUExecutionProvider"])
 
     def _tempo(self, sessao) -> float:
-        x = np.zeros((1, 3, BLOCO + 2 * MARGEM, BLOCO + 2 * MARGEM), dtype=np.float32) + 0.5
+        x = np.zeros((1, 3, 256, 256), dtype=np.float32) + 0.5
         sessao.run(None, {"x": x})                  # a primeira é sempre mais lenta
         t = time.perf_counter()
         y = sessao.run(None, {"x": x})[0]
@@ -88,6 +101,7 @@ class _Motor:
                     p = self._abrir(True, False)
                     c = self._abrir(False, False)
                     tp, tc = self._tempo(p), self._tempo(c)
+                    self.medidas["placa"] = tp
                     self.placa = tp < tc * 0.9
                     log.info("Aprimorar: placa %.2f s, processador %.2f s por bloco → %s", tp, tc, "placa" if self.placa else "processador")
                     self.sessoes["placa" if self.placa else "cpu"] = p if self.placa else c
