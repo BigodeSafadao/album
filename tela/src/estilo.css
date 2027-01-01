@@ -1156,3 +1156,5 @@ main[data-sentido="volta"] > .tela { animation-name: tela-volta; }
 .detalhes-hds summary { cursor: pointer; padding: 12px 0; color: var(--suave); font-size: 14px; }
 .detalhes-hds summary:hover { color: var(--texto); }
 @media (max-width: 900px) { .disco-topo, .pasta-disco { flex-wrap: wrap; } .disco .acoes { justify-content: flex-start; } }
+
+.com-jogo { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }

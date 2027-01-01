@@ -168,6 +168,7 @@ class Desempenho:
     def __init__(self) -> None:
         self.nucleos = os.cpu_count() or 2
         self.modo = "auto"
+        self.continuar = False                    # você escolheu: trabalhar mesmo com jogo aberto
         self.nivel, self.motivo = "leve", ""
         self.outros = self.meu = 0.0
         self.ignorar_outros = lambda: False       # o FFmpeg do próprio app não conta como "outro programa"
@@ -181,8 +182,9 @@ class Desempenho:
         self._pausado = False
         self._classe = NORMAL
 
-    def carregar(self, arquivo: Path, modo: str | None) -> None:
+    def carregar(self, arquivo: Path, modo: str | None, continuar: bool = False) -> None:
         self.arquivo = arquivo
+        self.continuar = continuar
         self.modo = modo if modo in MODOS else "auto"
         try:
             self.resultado = json.loads(arquivo.read_text("utf-8"))
@@ -194,6 +196,13 @@ class Desempenho:
     def mudar_modo(self, modo: str) -> None:
         self.modo = modo
         self._pausado, self._pesado_desde, self._folga_desde = False, None, None
+        self.decidir()
+
+    def mudar_com_jogo(self, continuar: bool) -> None:
+        self.continuar = continuar
+        # Passou a parar com o PC já ocupado: para agora, sem esperar os segundos de costume.
+        self._pausado = not continuar and self.outros >= CABE
+        self._pesado_desde = self._folga_desde = None
         self.decidir()
 
     def juntas(self) -> int:
@@ -235,10 +244,10 @@ class Desempenho:
         self.carencia_ate = max(self.carencia_ate, time.time() + segundos)
 
     def decidir(self) -> None:
-        if self.modo == "forca":
-            nivel, motivo = "forca", "usando tudo"
-        elif self._pausado:
+        if self._pausado and not self.continuar:
             nivel, motivo = "pausa", "outro programa precisa do PC"
+        elif self.modo == "forca":
+            nivel, motivo = "forca", "usando tudo"
         elif self.modo in ("leve", "medio"):
             nivel, motivo = self.modo, "modo escolhido por você"
         elif self.outros > FOLGADO:
@@ -250,7 +259,8 @@ class Desempenho:
         if nivel != self.nivel:
             log.info("Desempenho: %s → %s (%s; outros programas: %.0f%%)", self.nivel, nivel, motivo, self.outros)
         self.nivel, self.motivo = nivel, motivo
-        classe = NORMAL if nivel == "forca" or self.testando() else ABAIXO
+        # Com outro programa trabalhando, o Windows atende ele primeiro e o app usa o que sobrar, mesmo em força total.
+        classe = NORMAL if (nivel == "forca" and self.outros <= FOLGADO) or self.testando() else ABAIXO
         if classe != self._classe:
             self._classe = classe
             prioridade(classe)
@@ -278,7 +288,7 @@ class Desempenho:
 
     def publico(self) -> dict:
         r = self.resultado
-        return {"modo": self.modo, "nivel": self.nivel, "motivo": self.motivo, "nucleos": self.nucleos, "fios": self.fios(),
+        return {"modo": self.modo, "continuar": self.continuar, "nivel": self.nivel, "motivo": self.motivo, "nucleos": self.nucleos, "fios": self.fios(),
                 "fios_por_modo": {m: self.fios(m) for m in ("leve", "medio", "forca")}, "juntas": self.juntas(),
                 "outros": round(self.outros), "meu": round(self.meu), "resultado": r,
                 "mudou": bool(r) and r.get("assinatura") != self.assinatura(), "teste": self.teste.publico() if self.teste else None}

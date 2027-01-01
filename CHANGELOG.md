@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.17.1 — com jogo aberto, você escolhe
+
+- **Parar ou continuar** quando há um jogo ou programa pesado aberto, em qualquer modo (também em tela cheia). De fábrica, para.
+  Troca pela barra de cima ("Continuar" / "Dar a vez"), em Desempenho ou no ícone perto do relógio, e vale na hora.
+- Continuando, o Windows atende o jogo primeiro e o app usa o que sobrar, mesmo em força total.
+- A força total agora também obedece a essa escolha (antes só parava com tela cheia).
+
 ## 0.17.0 — menu enxuto e animações
 
 - **Menu**: de 17 para 7 itens e o grupo "Mais". Favoritos, Pastas e Marcadores ficam em Álbuns; Arquivo, Lixeira e Pasta trancada, em "Mais";

@@ -1,7 +1,7 @@
 <script>
   import Icone from "./Icone.svelte";
-  import { app, ir, avisar } from "../lib/estado.svelte.js";
-  import { api } from "../lib/api.js";
+  import { app, atualizarMotor, ir, avisar } from "../lib/estado.svelte.js";
+  import { api, patch } from "../lib/api.js";
 
   // A busca mostra o texto procurado enquanto a tela de resultados está aberta.
   let texto = $state(""), campo = $state(null), espera = null;
@@ -24,7 +24,7 @@
   }
   function limparBusca() { texto = ""; escreveu(); campo && campo.focus(); }
   const preparar = () => { api("/api/busca/preparar", { method: "POST" }).catch(() => {}); };
-  import { falta, NOMES, numero } from "../lib/util.js";
+  import { ESPERA, falta, NOMES, numero } from "../lib/util.js";
 
   // Pílula do motor: só aparece quando o app está trabalhando.
   let pilula = $derived.by(() => {
@@ -34,12 +34,28 @@
     const p = e.progresso;
     if (e.pausado) return "Pausado";
     if (p.fase === "parado") return null;
-    let t = NOMES.fase[p.fase] || p.fase;
+    let t = ESPERA[e.espera] || NOMES.fase[p.fase] || p.fase;
     if (["processando", "miniaturas", "videos", "relendo", "ia", "rostos", "texto", "detalhes", "de_perto", "reforco", "iguais", "aprimorar"].includes(p.fase) && p.total) t += ` — ${Math.floor((p.feitos / p.total) * 100)}%`;
     const pr = e.previsao;
     if (pr && pr.segundos != null && pr.segundos >= 60 && !pr.parado) t += ` · falta ~${falta(pr.segundos)}`;
     return t;
   });
+
+  // v0.17.1: com um jogo aberto, quem decide é você. Parado: "Continuar". Trabalhando junto: "Dar a vez".
+  let comJogo = $derived.by(() => {
+    const e = app.motor;
+    if (!e || e.erro || e.pausado || !e.com_jogo) return null;
+    if (e.espera === "jogo") return { nome: "Continuar", dica: "Trabalhar mesmo com o jogo ou programa aberto", valor: true };
+    if (e.com_jogo.continuar && e.com_jogo.ocupado && e.progresso.fase !== "parado") return { nome: "Dar a vez", dica: "Parar o trabalho pesado enquanto o jogo ou programa estiver aberto", valor: false };
+    return null;
+  });
+  async function mudarComJogo(valor) {
+    try {
+      await patch("/api/desempenho", { continuar: valor });
+      avisar(valor ? "O app continua trabalhando com o jogo aberto" : "O app para enquanto o jogo estiver aberto");
+      setTimeout(atualizarMotor, 1200);
+    } catch (e) { avisar(e.message); }
+  }
 
   // Botão "Atualizar": HDs novos, ler tudo de novo, tentar outra vez os arquivos que deram erro.
   let atualizando = $state(false);
@@ -80,6 +96,7 @@
   <div class="espaco"></div>
   {#if pilula}
     <a class="pilula" href="#/bibliotecas" title="Ver o que o app está fazendo"><span class="ponto"></span><span>{pilula}</span></a>
+    {#if comJogo}<button class="btn sec pequeno com-jogo" title={comJogo.dica} onclick={() => mudarComJogo(comJogo.valor)}><Icone nome="jogo" tamanho={18} />{comJogo.nome}</button>{/if}
   {/if}
   {#if app.grade}
     <button class="icone" title="Fotos menores (Ctrl −)" disabled={app.zoom.nivel === 0} onclick={() => app.grade.mudarZoom(-1)}><Icone nome="afastar" /></button>

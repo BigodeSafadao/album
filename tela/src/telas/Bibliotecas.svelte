@@ -109,7 +109,7 @@
     });
     let previsao = "";
     if (e.pausado) previsao = "Pausado. Clique em Retomar para continuar.";
-    else if (e.tela_cheia) previsao = "Esperando o jogo ou vídeo em tela cheia terminar.";
+    else if (e.tela_cheia) previsao = ({ video: "Esperando o vídeo terminar.", varinha: "Aprimorando a foto que você pediu.", teste: "Esperando o teste de desempenho." })[e.espera] || "Outro programa está usando o PC.";
     else if (pr.contando) previsao = "Calculando quanto falta… (primeiro o app conta os arquivos)";
     else if (pr.segundos != null && trabalhando) {
       previsao = pr.segundos < 60 ? "Termina em menos de 1 minuto" : `Termina em ~${falta(pr.segundos)} · ${prontoAs(pr.segundos)}`;
@@ -183,7 +183,7 @@
     <div>
       <div>{b.nome}</div>
       <div class="meta">{local(b)}</div>
-      <div class="meta">{numero(a.ok || 0)} lidos{#if a.pendente} · {numero(a.pendente)} aguardando{/if}{#if a.erro} · <span class="erro">{numero(a.erro)} com erro</span>{/if}{#if a.ausente} · {numero(a.ausente)} sumidos{/if}{#if (b.pastas_excluidas || []).length} · {b.pastas_excluidas.length} pasta(s) fora do app{/if}{#if b.ignorar_videos_min} · ignora vídeos com mais de {b.ignorar_videos_min} min{/if}</div>
+      <div class="meta">{numero(a.ok || 0)} lidos{#if a.pendente} · {numero(a.pendente)} aguardando{/if}{#if a.erro} · <span class="erro">{numero(a.erro)} com erro</span>{/if}{#if a.ausente}{" · "}{numero(a.ausente)} sumidos{/if}{#if (b.pastas_excluidas || []).length} · {b.pastas_excluidas.length} pasta(s) fora do app{/if}{#if b.ignorar_videos_min} · ignora vídeos com mais de {b.ignorar_videos_min} min{/if}</div>
       {#if b.ultima && b.ultima.mensagem}<div class="meta" style="color:var(--alerta)">{b.ultima.mensagem}</div>{/if}
       {#if b.ultima && b.ultima.pastas_sem_acesso}<div class="meta" style="color:var(--alerta)">{b.ultima.pastas_sem_acesso} pasta(s) sem permissão de leitura (comum em HD que veio de outro PC).
         Para liberar, rode o <b>liberar_pasta.bat</b> (pasta do app) com o caminho da pasta.</div>{/if}

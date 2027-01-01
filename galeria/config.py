@@ -100,6 +100,7 @@ CONFIG_PADRAO: dict = {
     "segundo_plano": True,    # v0.13.0: fechar a janela deixa o app rodando, com o ícone perto do relógio
     "abrir_com_windows": False,
     "aprimorar_auto": False,    # v0.16.0: com a janela fechada, aprimorar as fotos aos poucos (desligado de fábrica)
+    "com_jogo": "parar",        # v0.17.1: jogo ou programa pesado aberto: "parar" ou "continuar" trabalhando
     "desempenho": "auto",       # v0.16.0: auto, leve, medio ou forca
     "aprimorar_gb": 20,         # quanto espaço elas podem ocupar
     "ia_texto": True,         # Etapa 7.3: ler o texto dentro das fotos (prints, documentos)

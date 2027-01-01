@@ -20,9 +20,9 @@ from datetime import datetime
 from typing import Callable
 
 from galeria import caminhos
-from galeria.desempenho import DESEMPENHO, Medidor
+from galeria.desempenho import DESEMPENHO, FOLGADO, Medidor
 from galeria.banco import backup_diario, conectar
-from galeria.config import Pastas, carregar_config
+from galeria.config import Pastas, carregar_config, salvar_config
 from galeria import geracao, momentos, organizacao, series
 from galeria.externos import (
     RAIZ_PROJETO,
@@ -77,7 +77,8 @@ class Motor:
         self.ritmo = Ritmo(pastas.raiz / "ritmo.json")
         self._deste_fio = threading.local()
         self.ajudantes: dict[int, dict] = {}        # IAs rodando ao lado da principal: {número: {tipo, progresso}}
-        DESEMPENHO.carregar(pastas.raiz / "desempenho.json", carregar_config(pastas).get("desempenho"))
+        config = carregar_config(pastas)
+        DESEMPENHO.carregar(pastas.raiz / "desempenho.json", config.get("desempenho"), config.get("com_jogo") == "continuar")
         DESEMPENHO.ignorar_outros = lambda: (self.tarefa_atual or {}).get("tipo") in ("gerar_miniaturas", "preparar_videos")
         self.tarefa_atual: dict | None = None
         self.ultimo_erro: str | None = None
@@ -202,6 +203,8 @@ class Motor:
         """Consulta a cada 3 s se há um jogo/vídeo em tela cheia na frente (ou um vídeo tocando no app)."""
         if time.time() < max(self._assistindo_ate, self._foco_ate) or DESEMPENHO.nivel == "pausa" or DESEMPENHO.testando():
             return True
+        if DESEMPENHO.continuar:
+            return False
         momento, valor = self._tela_cheia
         if time.time() - momento > 3:
             if carregar_config(self.pastas).get("pausar_em_tela_cheia", True):
@@ -210,6 +213,22 @@ class Motor:
                 valor = False
             self._tela_cheia = (time.time(), valor)
         return valor
+
+    def por_que_espera(self) -> str | None:
+        """O que fez o trabalho pesado parar: video (tocando no app), varinha, teste ou jogo (outro programa)."""
+        if not self.esperando_tela_cheia:
+            return None
+        agora = time.time()
+        return "video" if agora < self._assistindo_ate else "varinha" if agora < self._foco_ate else "teste" if DESEMPENHO.testando() else "jogo"
+
+    def mudar_com_jogo(self, continuar: bool) -> None:
+        """A escolha vale na hora e fica guardada (tela de Desempenho, pílula do topo e ícone perto do relógio)."""
+        config = carregar_config(self.pastas)
+        config["com_jogo"] = "continuar" if continuar else "parar"
+        salvar_config(self.pastas, config)
+        self._tela_cheia = (0.0, False)
+        DESEMPENHO.mudar_com_jogo(continuar)
+        self.acordar.set()
 
     def enfileirar(self, tipo: str, dados: dict, prioridade: int = 0) -> int | None:
         texto = json.dumps(dados, sort_keys=True)
@@ -360,7 +379,9 @@ class Motor:
                                 else "Outro programa precisa do PC: a IA espera para não deixar ele lento." if DESEMPENHO.nivel == "pausa"
                                 else "Jogo ou vídeo em tela cheia: o trabalho pesado espera para não pesar o PC.")
         self.tarefa_atual = None
-        self.parar.wait(ESPERA_TELA_CHEIA)
+        fim = time.time() + ESPERA_TELA_CHEIA
+        while time.time() < fim and not self.parar.wait(1.0) and (not DESEMPENHO.continuar or self.tela_cheia()):
+            pass                                    # escolheu "continuar": volta em 1 s
         self.esperando_tela_cheia = False
 
     def _parada(self, pesada: bool = False, cede: bool = False) -> threading.Event:
@@ -856,6 +877,8 @@ class Motor:
             "ffmpeg": self.ffmpeg_versao,
             "placa_de_video": "h264_nvenc" in self.codificadores if self.ffmpeg else False,
             "tela_cheia": self.esperando_tela_cheia,
+            "espera": self.por_que_espera(),
+            "com_jogo": {"continuar": DESEMPENHO.continuar, "ocupado": DESEMPENHO.outros > FOLGADO},
             "ao_lado": [{"tipo": a["tipo"], "fase": a["progresso"].fase, "feitos": a["progresso"].feitos, "total": a["progresso"].total}
                         for a in list(self.ajudantes.values())],
             "ultimo_erro": self.ultimo_erro,

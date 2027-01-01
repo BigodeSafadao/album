@@ -63,7 +63,7 @@ def pc_folgado(monkeypatch):
 
     monkeypatch.setattr(desempenho.Medidor, "ler", lambda self: (0.0, 0.0))
     d = desempenho.DESEMPENHO
-    d.outros, d._pausado, d.teste, d.resultado = 0.0, False, None, None
+    d.outros, d._pausado, d.teste, d.resultado, d.continuar = 0.0, False, None, None, False
 
 
 @pytest.fixture(autouse=True)

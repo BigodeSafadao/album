@@ -27,7 +27,8 @@ class PedidoAprimorar(BaseModel):
 
 
 class PedidoDesempenho(BaseModel):
-    modo: str
+    modo: str | None = None
+    continuar: bool | None = None      # trabalhar mesmo com jogo aberto
 
 
 class PedidoRecepcao(BaseModel):
@@ -104,7 +105,7 @@ def registrar(app, s: SimpleNamespace) -> None:
 
     def desempenho() -> dict:
         config = carregar_config(estado().pastas)
-        return {**DESEMPENHO.publico(), "placa_ligada": config.get("ia_placa", True) is not False,
+        return {**DESEMPENHO.publico(), "espera": estado().motor.por_que_espera(), "placa_ligada": config.get("ia_placa", True) is not False,
                 "tela_cheia": config.get("pausar_em_tela_cheia", True) is not False}
 
     @app.get("/api/desempenho")
@@ -113,12 +114,15 @@ def registrar(app, s: SimpleNamespace) -> None:
 
     @app.patch("/api/desempenho")
     def mudar_desempenho(pedido: PedidoDesempenho):
-        if pedido.modo not in MODOS:
-            raise HTTPException(400, "Modo desconhecido.")
-        config = carregar_config(estado().pastas)
-        config["desempenho"] = pedido.modo
-        salvar_config(estado().pastas, config)
-        DESEMPENHO.mudar_modo(pedido.modo)
+        if pedido.modo is not None:
+            if pedido.modo not in MODOS:
+                raise HTTPException(400, "Modo desconhecido.")
+            config = carregar_config(estado().pastas)
+            config["desempenho"] = pedido.modo
+            salvar_config(estado().pastas, config)
+            DESEMPENHO.mudar_modo(pedido.modo)
+        if pedido.continuar is not None:
+            estado().motor.mudar_com_jogo(pedido.continuar)
         return desempenho()
 
     @app.post("/api/desempenho/teste")

@@ -50,8 +50,8 @@
     { id: "auto", ic: "ia", nome: "Automático", texto: () => "Leve enquanto você usa o PC. Força total quando ele fica 3 minutos parado." },
     { id: "leve", ic: "raio", nome: "Leve", texto: () => `Uma IA de cada vez, com até ${pct("leve")}% do processador.` },
     { id: "medio", ic: "raio", nome: "Médio", texto: () => `Uma IA de cada vez, com até ${pct("medio")}% do processador.` },
-    { id: "forca", ic: "raio", nome: "Força total", texto: () => r ? `O máximo que rende neste PC${r.juntas > 1 ? `, com ${r.juntas} IAs juntas` : ""}. Só para em jogo ou vídeo de tela cheia.`
-      : "Usa tudo. Só para em jogo ou vídeo de tela cheia." },
+    { id: "forca", ic: "raio", nome: "Força total", texto: () => r ? `O máximo que rende neste PC${r.juntas > 1 ? `, com ${r.juntas} IAs juntas` : ""}.`
+      : "Usa tudo o que o PC tem." },
   ];
   const AGORA = { pausa: "Parado", leve: "Leve", medio: "Médio", forca: "Força total" };
 
@@ -87,7 +87,16 @@
       {/each}
     </div>
     <p class="meta agora"><i class="ponto {s.nivel}"></i><span>Agora: <b>{AGORA[s.nivel]}</b>, {s.motivo}. Outros programas usam {s.outros}% do processador.</span></p>
-    {#if s.modo !== "forca"}<p class="meta" style="margin-top:0">Se um jogo ou outro programa precisar do PC, a IA para e volta sozinha depois. A varinha sempre tem prioridade.</p>{/if}
+    <div class="jogo" class:ligado={s.continuar}>
+      <span class="ic-jogo"><Icone nome="jogo" tamanho={28} /></span>
+      <div class="jogo-texto"><b>Com um jogo ou programa pesado aberto</b>
+        <small>{s.continuar ? "O app continua, no modo escolhido acima. O jogo tem a preferência, mas pode perder desempenho." : "O app para e volta sozinho quando o PC ficar livre."}</small></div>
+      <div class="escolha" role="radiogroup" aria-label="Com jogo aberto">
+        <button role="radio" aria-checked={!s.continuar} class:ativa={!s.continuar} onclick={() => agir(patch("/api/desempenho", { continuar: false }))}>Parar</button>
+        <button role="radio" aria-checked={s.continuar} class:ativa={s.continuar} onclick={() => agir(patch("/api/desempenho", { continuar: true }))}>Continuar</button>
+      </div>
+    </div>
+    <p class="meta" style="margin:10px 0 0">Também dá para trocar pela barra de cima ou pelo ícone perto do relógio (botão direito). A varinha sempre tem prioridade.</p>
 
     <label class="linha-ia" style="margin-top:14px"><input type="checkbox" bind:checked={menos} onchange={() => { Prefs.gravar("animacao.menos", menos); aplicarAnimacao(); }} />
       <div>Menos animações nas telas</div></label>
@@ -176,6 +185,13 @@
   .barras i.cheia { background: var(--destaque); }
   .ativo .barras i.viva { animation: respirar 2.4s ease-in-out infinite; } .barras i.viva:nth-child(2) { animation-delay: .25s !important; } .barras i.viva:nth-child(3) { animation-delay: .5s !important; }
   @keyframes respirar { 50% { transform: scaleY(.45); } }
+  .jogo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; max-width: 920px; margin-top: 16px; padding: 16px 20px; border-radius: 16px; background: var(--painel); border: 1px solid var(--borda); }
+  .ic-jogo { color: var(--suave); display: inline-flex; transition: color .25s; } .ligado .ic-jogo { color: var(--destaque); }
+  .jogo-texto { flex: 1; min-width: 220px; } .jogo-texto b { font-weight: 600; font-size: 15px; } .jogo-texto small { display: block; margin-top: 3px; color: var(--suave); font-size: 13px; line-height: 1.4; }
+  .escolha { display: flex; padding: 4px; border-radius: 22px; background: var(--painel2); }
+  .escolha button { border: 0; background: transparent; color: var(--suave); font: inherit; font-size: 14px; padding: 8px 18px; border-radius: 18px; cursor: pointer; transition: background .2s, color .2s; }
+  .escolha button.ativa { background: var(--destaque); color: var(--fundo); font-weight: 600; }
+  :global([data-tema="claro"]) .escolha button.ativa { color: #fff; }
   .agora { display: flex; align-items: center; gap: 10px; margin: 16px 0 4px; }
   .agora b { color: var(--texto); font-weight: 600; }
   .ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--destaque); flex: none; }

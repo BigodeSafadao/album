@@ -1,11 +1,8 @@
 {
-  "versao": "0.17.0",
-  "tag": "v0.17.0",
+  "versao": "0.17.1",
+  "tag": "v0.17.1",
   "data": "2027-01-01",
   "notas": [
-    "Menu mais enxuto: Favoritos, Pastas e Marcadores ficam em Álbuns; Arquivo, Lixeira e Pasta trancada, em Mais.",
-    "Meus HDs (em Ferramentas) junta Bibliotecas e Unidades. Limpeza e cache também viraram uma tela só.",
-    "A foto cresce da miniatura até a tela cheia e volta para o lugar ao fechar. A troca de telas ficou suave.",
-    "Prefere sem movimento? Marque Menos animações em Ferramentas, Desempenho."
+    "Você escolhe se o app para ou continua com um jogo aberto: na barra de cima, em Ferramentas → Desempenho ou no ícone perto do relógio."
   ]
 }

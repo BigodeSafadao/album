@@ -273,10 +273,12 @@ def ligar_bandeja(app, url: str, pastas, encerrar):
     if sys.platform != "win32":
         return None
     from galeria.bandeja import Bandeja, situacao_do_motor
+    from galeria.desempenho import DESEMPENHO
     motor = lambda: app.state.estado.motor  # noqa: E731
     b = Bandeja(NOME_APP, ICONE, abrir=lambda: abrir_janela(url, pastas), sair=encerrar,
                 situacao=lambda: situacao_do_motor(motor()), pausado=lambda: motor().pausado.is_set(),
-                pausar=lambda sim: motor().pausar() if sim else motor().retomar())
+                pausar=lambda sim: motor().pausar() if sim else motor().retomar(),
+                com_jogo=lambda: DESEMPENHO.continuar, mudar_com_jogo=lambda sim: motor().mudar_com_jogo(sim))
     return b if b.ligar() else None
 
 

@@ -15,12 +15,13 @@ log = logging.getLogger(__name__)
 
 
 class Bandeja:
-    def __init__(self, nome: str, icone: Path, abrir, sair, situacao=None, pausado=None, pausar=None):
+    def __init__(self, nome: str, icone: Path, abrir, sair, situacao=None, pausado=None, pausar=None, com_jogo=None, mudar_com_jogo=None):
         """abrir/sair: funções sem argumento. situacao(): texto curto. pausado(): bool. pausar(bool)."""
         self.nome, self.icone, self.abrir, self.sair = nome, icone, abrir, sair
         self.situacao = situacao or (lambda: "")
         self.pausado = pausado or (lambda: False)
         self.pausar = pausar or (lambda _sim: None)
+        self.com_jogo, self.mudar_com_jogo = com_jogo or (lambda: False), mudar_com_jogo
         self.icon = None
         self.viva = False
 
@@ -37,6 +38,8 @@ class Bandeja:
                 pystray.MenuItem(lambda _i: self._texto(), None, enabled=False),
                 pystray.MenuItem(lambda _i: "Continuar o trabalho" if self.pausado() else "Pausar o trabalho",
                                  seguro(lambda: self.pausar(not self.pausado()))),
+                *([pystray.MenuItem("Trabalhar mesmo com jogo aberto", seguro(lambda: self.mudar_com_jogo(not self.com_jogo())),
+                                    checked=lambda _i: bool(self.com_jogo()))] if self.mudar_com_jogo else []),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem("Sair (fechar de verdade)", seguro(self.sair)))
             self.icon = pystray.Icon("album", figura, self.nome, menu)
@@ -114,7 +117,7 @@ class Bandeja:
 
 
 FASES = {"varrendo": "Procurando arquivos", "processando": "Lendo fotos e vídeos", "miniaturas": "Gerando miniaturas",
-         "videos": "Preparando vídeos", "relendo": "Relendo informações", "aguardando": "Esperando o jogo ou vídeo em tela cheia",
+         "videos": "Preparando vídeos", "relendo": "Relendo informações", "aguardando": "Dando a vez a outro programa",
          "ia": "IA entendendo as fotos", "reforco": "IA reforçada lendo as fotos", "rostos": "IA procurando rostos",
          "texto": "IA lendo textos", "detalhes": "IA olhando os detalhes", "de_perto": "IA procurando rostos de perto",
          "iguais": "Procurando fotos quase iguais", "pausado": "Pausado"}

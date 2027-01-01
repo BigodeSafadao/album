@@ -57,8 +57,23 @@ def test_uso_medio_de_outros_programas_nao_deixa_parada_para_sempre(d):
     assert d.nivel == "leve"                               # volta, mas sem ir à força total
 
 
-def test_forca_total_nao_reduz_e_modos_usam_menos(d):
+@pytest.mark.parametrize("modo,nivel", [("auto", "leve"), ("leve", "leve"), ("medio", "medio"), ("forca", "forca")])
+def test_escolheu_continuar_com_jogo_aberto(d, modo, nivel):
+    d.mudar_modo(modo)
+    for t in range(0, 20, 2):
+        d.amostra(90, agora=t)
+    assert d.nivel == "pausa"                              # de fábrica: para em todos os modos
+    d.mudar_com_jogo(True)
+    assert d.nivel == nivel                                # vale na hora
+    d.amostra(90, agora=22)
+    assert d.nivel == nivel
+    d.mudar_com_jogo(False)
+    assert d.nivel == "pausa"                              # "dar a vez" também vale na hora
+
+
+def test_modos_usam_menos(d):
     d.mudar_modo("forca")
+    d.continuar = True
     for t in range(0, 20, 2):
         d.amostra(90, agora=t)
     assert d.nivel == "forca"
@@ -170,6 +185,20 @@ def test_api(com_filmes, pastas):  # noqa: F811
     assert c.patch("/api/desempenho", json={"modo": "medio"}).json()["nivel"] == "medio"
     assert c.patch("/api/desempenho", json={"modo": "turbo"}).status_code == 400
     assert carregar_config(pastas)["desempenho"] == "medio"
+    from galeria.desempenho import DESEMPENHO
+    m = c.app.state.estado.motor
+    DESEMPENHO.outros, DESEMPENHO._pausado = 90, True
+    DESEMPENHO.decidir()
+    assert m.tela_cheia()
+    assert c.patch("/api/desempenho", json={"continuar": True}).json()["continuar"] and not m.tela_cheia()
+    assert carregar_config(pastas)["com_jogo"] == "continuar" and carregar_config(pastas)["desempenho"] == "medio"
+    m.assistindo()                                         # vídeo tocando no próprio app: esse sempre tem a vez
+    assert m.tela_cheia()
+    m.assistindo(False)
+    c.patch("/api/desempenho", json={"continuar": False})
+    assert m.tela_cheia() and "com_jogo" in c.get("/api/motor/estado").json()
+    DESEMPENHO.outros, DESEMPENHO._pausado = 0, False
+    DESEMPENHO.decidir()
     assert c.post("/api/desempenho/teste").json()["teste"]["rodando"]
     c.delete("/api/desempenho/teste")
     esperar(lambda: not c.get("/api/desempenho").json()["teste"]["rodando"])

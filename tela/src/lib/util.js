@@ -78,10 +78,13 @@ export function periodo(inicio, fim) {
   return a === b ? a : `${a} – ${b}`;
 }
 
+// Por que o trabalho pesado está parado agora.
+export const ESPERA = { video: "Esperando o vídeo terminar", varinha: "Aprimorando a sua foto", teste: "Testando o seu PC", jogo: "Parado por causa de outro programa" };
+
 export const NOMES = {
   fase: { parado: "Tudo em dia", varrendo: "Procurando arquivos", processando: "Lendo fotos e vídeos", pausado: "Pausado",
           miniaturas: "Gerando miniaturas", videos: "Preparando vídeos", relendo: "Relendo informações das fotos",
-          aguardando: "Dando a vez: vídeo, jogo ou foto sendo aprimorada", ia: "IA entendendo as fotos", rostos: "IA procurando rostos", texto: "IA lendo o texto das fotos",
+          aguardando: "Dando a vez a outro programa", ia: "IA entendendo as fotos", rostos: "IA procurando rostos", texto: "IA lendo o texto das fotos",
           detalhes: "IA olhando os detalhes", de_perto: "IA procurando rostos de perto",
           reforco: "IA reforçada lendo as fotos", aprimorar: "Aprimorando as fotos", iguais: "Procurando fotos quase iguais" },
   etapa: { varrendo: "Procurar arquivos", processando: "Ler informações", miniaturas: "Miniaturas", videos: "Preparar vídeos", ia: "IA", rostos: "Rostos", texto: "Texto", detalhes: "Detalhes", de_perto: "Rostos de perto", reforco: "IA reforçada", aprimorar: "Aprimorar", iguais: "Quase iguais" },
