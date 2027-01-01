@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import platform
+import re
 import statistics
 import sys
 import threading
@@ -24,7 +25,9 @@ log = logging.getLogger(__name__)
 
 MODOS = ("auto", "leve", "medio", "forca")
 PARADO_DEPOIS = 180            # segundos sem mouse nem teclado = PC parado
-PESADO, FOLGADO = 45.0, 25.0   # % do processador usado por outros programas: acima para, abaixo volta
+# % do processador usado por outros programas: acima de PESADO a IA para; abaixo de CABE volta no leve (um terço do PC, que cabe
+# junto); só abaixo de FOLGADO pode ir à força total.
+PESADO, CABE, FOLGADO = 50.0, 42.0, 25.0
 VOLTAR_DEPOIS = 30             # segundos de folga antes de voltar
 GANHO_MINIMO = 1.10            # IAs juntas só se renderem pelo menos 10% a mais
 MEMORIA_JUNTAS = 6 * 1024 ** 3
@@ -136,7 +139,7 @@ def nomes_das_placas() -> list[str]:
             d.cb = ctypes.sizeof(d)
             if not ctypes.windll.user32.EnumDisplayDevicesW(None, i, ctypes.byref(d), 0):
                 break
-            if d.texto and not d.estado & 8:               # 8 = tela de mentira (acesso remoto)
+            if d.texto and not d.estado & 8 and not re.search("virtual|parsec|remote|basic|básic", d.texto, re.I):               # 8 = tela de mentira (acesso remoto)
                 achadas.append(d.texto)
             i += 1
         return list(dict.fromkeys(achadas))
@@ -218,7 +221,7 @@ class Desempenho:
                 self._pausado = True
         else:
             self._pesado_desde = None
-            if self.outros > FOLGADO:
+            if self.outros > CABE:
                 self._folga_desde = None
             else:
                 self._folga_desde = self._folga_desde or agora
@@ -254,7 +257,7 @@ class Desempenho:
 
     def _usar_resultado(self) -> None:
         from galeria import aprimorar
-        aprimorar.MOTOR.usar_ajuste(int(self.resultado["fios"]), int(self.resultado["bloco"]))
+        aprimorar.MOTOR.usar_ajuste(int(self.resultado["fios"]), int(self.resultado["bloco"]), self.resultado.get("placa_bloco"))
 
     def guardar(self, resultado: dict) -> None:
         self.resultado = resultado
@@ -359,6 +362,16 @@ class Teste:
             raise erros[0]
         return sum(util * util / 1e6 / statistics.median(t) for t in tempos)
 
+    def _confere(self, placa, processador, lado: int) -> bool:
+        """A placa devolve a mesma imagem que o processador? (algumas devolvem lixo)"""
+        import numpy as np
+        y, x = np.mgrid[0:lado, 0:lado] / lado
+        img = np.stack([x, y, (np.sin(x * 40) * np.cos(y * 30) + 1) / 2]).astype(np.float32)[None]
+        a, b = placa.run(None, {"x": img})[0], processador.run(None, {"x": img})[0]
+        erro = float(np.abs(a - b).mean()) if np.isfinite(a).all() else float("inf")
+        log.info("Teste: diferença entre a placa de vídeo e o processador: %.5f", erro)
+        return erro < 0.01
+
     def _conferir(self) -> None:
         if self.parar.is_set():
             raise Cancelado()
@@ -416,11 +429,16 @@ class Teste:
             quantas = 1
 
         s = self._ir(4)
-        placa = None
+        placa = placa_bloco = None
         try:
             import onnxruntime as ort
             if "DmlExecutionProvider" in ort.get_available_providers() and nomes_das_placas():
-                placa = self._medir([self._sessao(1, True)], s - 3, 256 + margem, 256)
+                p = self._sessao(1, True)
+                if self._confere(p, sessao, 128 + margem):
+                    por = {b: self._medir([p], (s - 2) / 3, b + margem, b) for b in (128, 192, 256)}
+                    # Quase empate: bloco menor, para a tela não engasgar enquanto a placa trabalha.
+                    placa_bloco = min(b for b in por if por[b] >= max(por.values()) * 0.9)
+                    placa = por[placa_bloco]
         except Cancelado:
             raise
         except Exception as e:  # noqa: BLE001 (placa que não roda IA)
@@ -444,5 +462,5 @@ class Teste:
                 "memoria_gbs": round(statistics.median(taxas), 1) if taxas else None, "fios": fios, "bloco": bloco, "juntas": quantas,
                 "por_nucleos": {str(k): round(v, 4) for k, v in nucleos.items()}, "por_bloco": {str(k): round(v, 4) for k, v in blocos.items()},
                 "por_juntas": {str(k): round(v, 4) for k, v in juntas.items()}, "placa": round(placa, 4) if placa else None,
-                "placa_vale": placa_vale, "outros": round(outros), "velocidade": round(melhor, 4),
+                "placa_vale": placa_vale, "placa_bloco": placa_bloco if placa_vale else None, "outros": round(outros), "velocidade": round(melhor, 4),
                 "classe": "forte" if forca >= 0.1 else "medio" if forca >= 0.022 else "leve"}

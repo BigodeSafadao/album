@@ -47,6 +47,16 @@ def test_jogo_em_janela_para_a_ia_e_ela_volta(d, modo):
     assert d.nivel == antes
 
 
+def test_uso_medio_de_outros_programas_nao_deixa_parada_para_sempre(d):
+    d.sem_uso = lambda: 500
+    for t in range(0, 20, 2):
+        d.amostra(80, agora=t)
+    assert d.nivel == "pausa"
+    for t in range(20, 80, 2):
+        d.amostra(32, agora=t)
+    assert d.nivel == "leve"                               # volta, mas sem ir à força total
+
+
 def test_forca_total_nao_reduz_e_modos_usam_menos(d):
     d.mudar_modo("forca")
     for t in range(0, 20, 2):
@@ -93,6 +103,18 @@ def test_teste_do_pc_de_ponta_a_ponta(tmp_path, monkeypatch):
     outro = Desempenho()
     outro.carregar(tmp_path / "desempenho.json", "forca")
     assert outro.resultado == r and not outro.publico()["mudou"]
+
+
+def test_placa_testada_entra_sozinha(monkeypatch):
+    m = aprimorar._Motor()
+    abertas = []
+    monkeypatch.setattr(m, "_abrir", lambda placa, devagar, fios=None: abertas.append(placa) or object())
+    m.usar_ajuste(6, 64, None)
+    assert m.sessao(False)[1] == "processador"
+    m.usar_ajuste(6, 64, 192)
+    assert m.sessao(False)[1] == "placa de vídeo" and m.bloco_placa == 192
+    m.sem_placa()                                          # falhou no meio: volta ao processador
+    assert m.sessao(False)[1] == "processador" and abertas == [False, True, False]
 
 
 def test_cancelar_o_teste_nao_guarda_nada(tmp_path):

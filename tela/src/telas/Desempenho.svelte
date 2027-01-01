@@ -39,9 +39,6 @@
 
   async function agir(p) { try { receber(await p); ler(); } catch (e) { avisar(e.message, { ms: 6000 }); } }
   const mudar = (modo) => agir(patch("/api/desempenho", { modo }));
-  async function ligarPlaca() {
-    try { await patch("/api/ia", { placa: true }); avisar("A IA vai usar a placa de vídeo"); ler(); } catch (e) { avisar(e.message); }
-  }
 
   const restam = $derived(Math.max(0, Math.ceil(total * (1 - f))));
   const relogio = $derived(`${Math.floor(restam / 60)}:${String(restam % 60).padStart(2, "0")}`);
@@ -140,9 +137,8 @@
           <ul class="fatos">
             <li><b>{r.fios} de {r.nucleos_do_pc}</b> núcleos dão a maior velocidade</li>
             <li><b>{r.memoria_gbs ? `${numero(r.memoria_gbs)} GB/s` : "—"}</b> de velocidade da memória</li>
-            <li><b>{r.placa ? `${numero(Math.round((r.placa / r.velocidade) * 10) / 10)}x` : "Sem ganho"}</b> {r.placa ? "a velocidade do processador, na placa de vídeo" : "com placa de vídeo: nenhuma que rode IA"}</li>
+            <li><b>{r.placa ? `${numero(Math.round((r.placa / r.velocidade) * 10) / 10)}x` : "Sem ganho"}</b> {r.placa ? r.placa_bloco ? "mais rápida que o processador: a varinha usa a placa de vídeo" : "a velocidade do processador, na placa de vídeo" : "na placa de vídeo"}</li>
           </ul>
-          {#if r.placa_vale && !s.placa_ligada}<p class="aviso-teste">A placa de vídeo é bem mais rápida e está desligada para a IA. <button class="btn" onclick={ligarPlaca}>Usar a placa</button></p>{/if}
           {#if s.mudou}<p class="aviso-teste">Você trocou alguma peça do PC. Vale repetir o teste.</p>{/if}
           {#if r.outros > 20}<p class="aviso-teste">Outro programa usava {r.outros}% do processador durante o teste. Repita com ele fechado para um resultado melhor.</p>{/if}
           <div class="acoes" style="justify-content:flex-start"><button class="btn sec" onclick={() => agir(post("/api/desempenho/teste"))}><Icone nome="recomecar" tamanho={18} />Repetir o teste</button>

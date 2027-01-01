@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.16.1 — a varinha usa a placa de vídeo quando ela ganha
+
+- O teste confere se a placa de vídeo (também a integrada ao processador) devolve a mesma imagem e, se for mais rápida, a varinha passa a usá-la.
+- Corrigido: com outros programas em uso moderado, a IA parava e não voltava.
+
 ## 0.16.0 — desempenho
 
 - **Modos** (Ferramentas → Desempenho): automático (leve enquanto o PC está em uso, força total depois de 3 minutos parado), leve, médio e força total.

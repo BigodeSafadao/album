@@ -1,11 +1,9 @@
 {
-  "versao": "0.16.0",
-  "tag": "v0.16.0",
+  "versao": "0.16.1",
+  "tag": "v0.16.1",
   "data": "2027-01-01",
   "notas": [
-    "Desempenho (em Ferramentas): modos automático, leve, médio e força total, e um teste de 2 minutos que acha o melhor ajuste para o seu PC.",
-    "Se um jogo ou outro programa precisar do PC, a IA para e volta sozinha depois.",
-    "Foto com zoom: agora dá para clicar e arrastar para qualquer lado.",
-    "Aprimorar as fotos sozinho agora vem desligado (liga em Inteligência artificial). A varinha avisa quando a foto é borrada."
+    "A varinha usa a placa de vídeo quando o teste de desempenho mostra que ela é mais rápida (vale para a integrada também).",
+    "A IA volta a trabalhar quando os outros programas usam pouco o PC."
   ]
 }

@@ -62,12 +62,17 @@ class _Motor:
         self.usado = 0.0
         self.fios: int | None = None                # quantos núcleos e que tamanho de bloco dão o melhor tempo neste PC
         self.bloco = 256
+        self.bloco_placa = 256
+        self.placa_testada = False
         self.medidas: dict[str, float] = {}
         self.guardar_em: Path | None = None         # a medição é feita uma vez e fica guardada
 
-    def usar_ajuste(self, fios: int, bloco: int) -> None:
-        """O teste de desempenho já mediu: vale o resultado dele."""
+    def usar_ajuste(self, fios: int, bloco: int, bloco_placa: int | None = None) -> None:
+        """O teste de desempenho já mediu: vale o resultado dele. Com `bloco_placa`, a placa de vídeo ganhou e acertou as contas."""
         with self.trava:
+            self.placa_testada = bool(bloco_placa)
+            if bloco_placa:
+                self.placa, self.bloco_placa = True, bloco_placa
             if bloco in BLOCOS and fios >= 1:
                 self.fios, self.bloco = fios, bloco
                 self.sessoes = {k: v for k, v in self.sessoes.items() if k == "placa"}
@@ -128,6 +133,7 @@ class _Motor:
         import onnxruntime as ort
         with self.trava:
             self.usado = time.time()
+            usar_placa = usar_placa or (self.placa_testada and bool(self.placa))
             if usar_placa and self.placa is None and "DmlExecutionProvider" in ort.get_available_providers():
                 try:
                     p = self._abrir(True, False)
@@ -168,7 +174,7 @@ def _blocos(w: int, h: int, BLOCO: int) -> list[tuple[int, int, int, int]]:
 
 def ampliar(img: Image.Image, sessao, avancar=None, parar=None) -> Image.Image:
     """A foto 4x maior, feita em blocos com sobra dos lados (sem emenda aparente)."""
-    BLOCO = MOTOR.bloco
+    BLOCO = MOTOR.bloco_placa if "DmlExecutionProvider" in sessao.get_providers() else MOTOR.bloco
     a = np.asarray(img.convert("RGB"))
     h, w = a.shape[:2]
     cheia = np.pad(a, ((MARGEM, BLOCO + MARGEM), (MARGEM, BLOCO + MARGEM), (0, 0)),
