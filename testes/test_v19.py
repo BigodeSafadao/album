@@ -119,6 +119,7 @@ def test_frases():
     assert e(_cena(coisa="Uma moto", lugar="na estrada"), None, None) == ("Uma moto na estrada", ["moto", "estrada"])
     assert e(_cena(tipo="Página de mangá", coisa="Um gato"), None, "Campinas") == ("Página de mangá", ["manga"])
     assert e(_cena(lugar="na academia"), None, None, True)[0] == "Vídeo na academia" and e(_cena(momento="num casamento"), None, None)[0] == "Foto num casamento"
+    assert e(_cena(coisa="O painel de um carro", lugar="dentro do carro"), None, None)[0] == "O painel de um carro"
     assert e(_cena(tipo="Meme"), "Ana", None)[0] == "Ana"                       # alguém com nome: é foto, não meme
     assert e({}, None, "Campinas")[0] == "Foto tirada em Campinas" and e({}, None, None) == (None, [])
     assert e(_cena(lugar="num churrasco", coisa="Carne na churrasqueira"), "Ana", None)[0] == "Ana num churrasco"

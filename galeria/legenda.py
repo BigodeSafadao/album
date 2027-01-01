@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 import numpy as np
 
@@ -182,7 +183,7 @@ FRASES = [x[0] for g in GRUPOS.values() for x in g]
 # Exigência de cada grupo: dizer o tipo errado ("Documento") estraga a legenda toda; errar a luz incomoda menos.
 EXIGE = {"tipo": (0.55, 1.4), "lugar": (VANTAGEM, DESTAQUE), "coisa": (VANTAGEM, 1.8), "momento": (0.5, 2.0), "luz": (0.55, 1.8)}
 # Lugares que já dizem o que a coisa diria ("Uma cena na praia com o céu").
-REPETE = {"num churrasco": {"fazendo churrasco"}, "dentro do carro": {"com um carro"}, "na academia": {"treinando"},
+REPETE = {"num churrasco": {"fazendo churrasco"}, "dentro do carro": {"com um carro", "Um carro", "O painel de um carro", "O motor de um carro", "Som automotivo"}, "na academia": {"treinando"},
           "na academia de luta": {"no treino de luta", "treinando"}, "no campo de futebol": {"jogando futebol"}}
 
 
@@ -194,6 +195,7 @@ class Leitor:
         self.trava = threading.Lock()
         self.textos = self.ids = self.media = self.desvio = None
         self.onde: dict[int, int] = {}
+        self.matriz, self.visto = None, 0.0
 
     def preparar(self, con, config: dict, trava=None) -> bool:
         """Abre o modelo de texto se precisar: só o motor chama, nunca a tela."""
@@ -202,25 +204,29 @@ class Leitor:
             with self.trava:
                 self.textos = textos
         with trava or threading.Lock():
-            self._medir(con)
+            self._medir(con, agora=True)
         return self.ids is not None
 
-    def _medir(self, con) -> None:
+    def _medir(self, con, agora: bool = False) -> None:
+        # Perguntar ao banco "mudou alguma coisa?" demora mais que a conta toda: pergunta no máximo uma vez por minuto.
+        if not agora and self.ids is not None and time.monotonic() - self.visto < 60:
+            return
         ids, matriz = self.indice.carregar(con)
+        self.visto = time.monotonic()
         if self.ids is ids or not len(ids):
             return
         s = matriz @ self.textos.T
         with self.trava:
             self.media, self.desvio = s.mean(axis=0), np.maximum(s.std(axis=0), 1e-4)
             self.onde = {int(m): k for k, m in enumerate(ids)}
-            self.ids = ids
+            self.ids, self.matriz = ids, matriz
 
     def votos(self, con, midia_id: int) -> tuple[dict, dict] | None:
         """{grupo: voto de cada frase}, {grupo: destaque de cada frase}"""
         if self.textos is None:
             return None
         self._medir(con)
-        _, matriz = self.indice.carregar(con)
+        matriz = self.matriz
         k = self.onde.get(midia_id)
         if k is None or self.media is None:
             return None
@@ -303,7 +309,7 @@ def escrever(cena: dict | None, gente: str | None, cidade: str | None, video: bo
     elif coisa:
         partes.append(coisa[0])
         usados.add(coisa[2])
-        if lugar:
+        if lugar and coisa[0] not in REPETE.get(lugar[0], ()):
             partes.append(lugar[0])
             usados.add(lugar[2])
     elif momento:
