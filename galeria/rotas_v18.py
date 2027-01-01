@@ -33,7 +33,7 @@ VISTAS = {
     "conferir": "p.motivo = 'ia'",
     "intimas": "p.motivo = 'voce' AND p.fora = 1",
     "nao": "p.motivo = 'voce' AND p.fora = 0",
-    "pasta": "p.motivo = 'pasta'",
+    "pasta": "p.motivo IN ('pasta', 'cuidado')",
 }
 
 

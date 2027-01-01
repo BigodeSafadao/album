@@ -17,12 +17,12 @@
     } catch (e) { avisar(e.message); }
   }
   $effect(() => { app.versaoDados; vista; carregar(); });
-  const VISTAS = [["conferir", "Para conferir"], ["intimas", "Íntimas"], ["nao", "Não são"], ["pasta", "Pela pasta"]];
+  const VISTAS = [["conferir", "Para conferir"], ["intimas", "Íntimas"], ["nao", "Não são"], ["pasta", "Por cuidado"]];
   const TEXTO = {
     conferir: "A IA desconfia destas. A nota é o quanto ela acha que é íntima.",
     intimas: "Você confirmou. Elas nunca aparecem no Início, nas histórias nem em Descobrir.",
     nao: "Você disse que não são. Podem aparecer normalmente.",
-    pasta: "Não parecem íntimas, mas quase tudo na mesma pasta é. Por cuidado, ficam de fora também.",
+    pasta: "A IA ficou em dúvida, ou quase tudo na mesma pasta é íntimo. Por cuidado, ficam de fora também.",
   };
 
   async function responder(ids, sim) {

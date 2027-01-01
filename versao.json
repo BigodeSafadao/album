@@ -1,10 +1,8 @@
 {
-  "versao": "0.18.0",
-  "tag": "v0.18.0",
+  "versao": "0.18.1",
+  "tag": "v0.18.1",
   "data": "2027-01-01",
   "notas": [
-    "Início: o app recebe você com a lembrança do dia, as datas chegando e as fotos recentes.",
-    "Histórias: lembranças em tela cheia, que passam sozinhas, com música baixinha.",
-    "Privacidade (em Ferramentas): a IA separa as fotos íntimas, e elas não aparecem no Início, nas histórias nem em Descobrir. Você confere e ela aprende."
+    "Privacidade: régua ajustada. A IA desconfiava de fotos comuns demais."
   ]
 }

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.18.1 — régua da privacidade
+
+- A IA só pede para conferir a partir de 65%. Entre 50% e 65% a foto fica de fora do Início sem perguntar.
+
 ## 0.18.0 — Início, histórias e privacidade
 
 - **Início**: saudação pela hora, lembrança do dia, histórias, datas especiais chegando e fotos dos últimos dias. É a tela que abre. A faixa

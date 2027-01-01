@@ -119,6 +119,15 @@ def test_as_respostas_ensinam_as_parecidas():
     assert (privacidade.com_respostas(nota, m, np.array([], int), np.array([], int)) == nota).all()
 
 
+def test_regua():
+    d = {x[0]: x[1:] for x in privacidade.decidir([1, 2, 3, 4, 5], [0.95, 0.7, 0.55, 0.33, 0.33], {4: 1}, {}, {5})}
+    assert d[1][1:] == d[2][1:] == (1, "ia") and d[3][1:] == (1, "cuidado") and d[4][1:] == (1, "voce") and d[5][1:] == (1, "video")
+    # Pasta com notas mornas não condena ninguém; com quase certas, sim.
+    for nota, esperado in ((0.6, (0, None)), (0.9, (1, "pasta"))):
+        d = {x[0]: x[1:] for x in privacidade.decidir(range(6), [nota] * 5 + [0.1], {}, {i: "p" for i in range(6)}, set())}
+        assert d[5][1:] == esperado
+
+
 def test_nome_no_inicio(com_filmes):  # noqa: F811
     c = com_filmes[0]
     assert c.get("/api/inicio").json()["nome"] == ""

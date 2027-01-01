@@ -21,7 +21,10 @@ from galeria import ia
 
 log = logging.getLogger(__name__)
 
-CORTE = 0.25                   # nota a partir da qual a foto fica fora (baixo de propósito: melhor desconfiar demais)
+# Foto que não se parece com frase nenhuma dá ~0,33 (15 frases em 45); por isso a régua começa bem acima disso.
+CORTE = 0.65                   # daqui para cima a IA desconfia e pede para você conferir
+CUIDADO = 0.50                 # daqui até o corte: não vale perguntar, mas também não aparece sozinha
+CERTEZA = 0.80                 # só as quase certas contam para a pasta inteira
 PASTA_MINIMO, PASTA_PARTE = 5, 0.4
 ESCALA = 100.0                 # do SigLIP: diferença pequena de semelhança já é muita diferença de sentido
 PESO_RESPOSTAS, PARECIDA = 14.0, 0.35
@@ -83,7 +86,7 @@ def com_respostas(nota: np.ndarray, matriz: np.ndarray, sim: np.ndarray, nao: np
 def decidir(ids, nota, resposta: dict[int, int], pasta: dict[int, str], videos: set[int]) -> list[tuple]:
     """[(id, nota, fora, motivo)]"""
     por_pasta: dict[str, list[int]] = {}
-    forte = {int(i) for i, n in zip(ids, nota) if resposta.get(int(i), 1 if n >= 0.5 else 0)}
+    forte = {int(i) for i, n in zip(ids, nota) if resposta.get(int(i), 1 if n >= CERTEZA else 0)}
     for i in ids:
         if int(i) in pasta:
             por_pasta.setdefault(pasta[int(i)], []).append(int(i))
@@ -95,6 +98,8 @@ def decidir(ids, nota, resposta: dict[int, int], pasta: dict[int, str], videos: 
             saida.append((i, n, resposta[i], "voce"))
         elif n >= CORTE:
             saida.append((i, n, 1, "ia"))
+        elif n >= CUIDADO:
+            saida.append((i, n, 1, "cuidado"))
         elif i in videos:
             saida.append((i, n, 1, "video"))
         elif pasta.get(i) in suspeitas:
