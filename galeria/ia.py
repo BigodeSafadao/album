@@ -30,6 +30,8 @@ from pathlib import Path
 
 from galeria.externos import RAIZ_PROJETO
 
+from galeria.desempenho import DESEMPENHO
+
 log = logging.getLogger(__name__)
 
 URL_HF = "https://huggingface.co"
@@ -380,10 +382,11 @@ def provedores() -> list[str]:
     return [p for p in ("DmlExecutionProvider", "CPUExecutionProvider") if p in disponiveis]
 
 
-def _sessao(arquivo: Path, usar_placa: bool = True):
+def _sessao(arquivo: Path, usar_placa: bool = True, fios: int | None = None):
     import onnxruntime as ort
     opcoes = ort.SessionOptions()
     opcoes.log_severity_level = 3
+    opcoes.intra_op_num_threads = fios if fios is not None else DESEMPENHO.fios()       # o modo de desempenho manda
     lista = provedores() if usar_placa else ["CPUExecutionProvider"]
     if "DmlExecutionProvider" in lista:
         opcoes.enable_mem_pattern = False             # exigido pelo DirectML
@@ -485,7 +488,7 @@ class Textual:
             raise ValueError(f"O tokenizador não tem o token {pad!r}.")
         self.tokenizer.enable_padding(length=self.contexto, pad_token=pad, pad_id=pad_id)
         self.tokenizer.enable_truncation(max_length=self.contexto)
-        self.sessao = _sessao(base / "textual" / "model.onnx", usar_placa)
+        self.sessao = _sessao(base / "textual" / "model.onnx", usar_placa, fios=DESEMPENHO.nucleos)     # busca: você está esperando
         entrada = self.sessao.get_inputs()[0]
         self.entrada = entrada.name
         self.tipo = "int64" if "int64" in entrada.type else "int32"     # o do Immich usa int32

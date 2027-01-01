@@ -25,6 +25,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 from galeria import edicao, organizacao
+from galeria.desempenho import DESEMPENHO
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +64,13 @@ class _Motor:
         self.bloco = 256
         self.medidas: dict[str, float] = {}
         self.guardar_em: Path | None = None         # a medição é feita uma vez e fica guardada
+
+    def usar_ajuste(self, fios: int, bloco: int) -> None:
+        """O teste de desempenho já mediu: vale o resultado dele."""
+        with self.trava:
+            if bloco in BLOCOS and fios >= 1:
+                self.fios, self.bloco = fios, bloco
+                self.sessoes = {k: v for k, v in self.sessoes.items() if k == "placa"}
 
     def _ajustar(self) -> int:
         """Bloco grande demais não cabe no cache do processador e fica lento; núcleo demais disputa a memória. Mede e escolhe."""
@@ -103,8 +111,8 @@ class _Motor:
             o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             return ort.InferenceSession(str(MODELO), sess_options=o, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
         o.intra_op_num_threads = fios or self._ajustar()
-        if devagar:                                 # segundo plano: deixa metade do processador livre para você
-            o.intra_op_num_threads = min(o.intra_op_num_threads, max(1, (os.cpu_count() or 2) // 2))
+        if devagar:                                 # segundo plano: o modo de desempenho manda
+            o.intra_op_num_threads = min(o.intra_op_num_threads, DESEMPENHO.fios())
         return ort.InferenceSession(str(MODELO), sess_options=o, providers=["CPUExecutionProvider"])
 
     def _tempo(self, sessao, bloco: int = 256) -> float:
@@ -135,7 +143,8 @@ class _Motor:
             if usar_placa and self.placa:
                 chave = "placa"
             else:
-                chave = "cpu-devagar" if devagar else "cpu"
+                chave = f"cpu-{DESEMPENHO.fios()}" if devagar else "cpu"
+                self.sessoes = {k: v for k, v in self.sessoes.items() if k in ("placa", "cpu", chave)}
             if chave not in self.sessoes:
                 self.sessoes[chave] = self._abrir(chave == "placa", devagar)
             return self.sessoes[chave], ("placa de vídeo" if chave == "placa" else "processador")
@@ -208,6 +217,45 @@ def aprimorar(img: Image.Image, rostos: list[tuple[float, float, float, float]],
         mascara = mascara.filter(ImageFilter.GaussianBlur(max(1, mw / 150)))
     final = Image.composite(nova, base, mascara.resize((W, H), Image.Resampling.BILINEAR))
     return edicao.tons(final, {"melhorar": 0.4}, {**edicao.medir(img), "escura": False, "ganho": [1.0, 1.0, 1.0]})
+
+
+# ============================================================================ vale a pena?
+
+NITIDEZ_MINIMA = 0.38      # medido em fotos reais: borradas dão 0,30 ou menos; nítidas, 0,48 ou mais
+
+
+def nitidez(img: Image.Image) -> float:
+    """0 = toda borrada, 1 = bem nítida. Borra a foto de propósito e vê quanto detalhe se perde: foto que já era borrada não perde
+    quase nada. Olha por pedaços e fica com os melhores: fundo desfocado atrás de uma pessoa nítida não conta como borrada."""
+    def media(a, k: int, eixo: int):
+        soma = np.cumsum(np.pad(a, [(k // 2 + 1, k // 2) if e == eixo else (0, 0) for e in (0, 1)], mode="edge"), axis=eixo, dtype=np.float64)
+        n = a.shape[eixo]
+        return (np.take(soma, range(k, n + k), axis=eixo) - np.take(soma, range(0, n), axis=eixo)) / k
+
+    g = img.convert("L")
+    g.thumbnail((1400, 1400), Image.Resampling.LANCZOS)
+    a = media(media(np.asarray(g, dtype=np.float32), 3, 0), 3, 1)                  # o granulado não é detalhe
+    notas = []
+    for eixo in (0, 1):
+        b = media(a, 9, eixo)
+        da, db = np.abs(np.diff(a, axis=eixo)), np.abs(np.diff(b, axis=eixo))
+        perdido = np.maximum(0, da - db)
+        h, w = da.shape
+        for y in range(6):
+            for x in range(6):
+                p = (slice(h * y // 6, h * (y + 1) // 6), slice(w * x // 6, w * (x + 1) // 6))
+                total = float(da[p].mean())
+                if total > 0.25:                               # céu, parede lisa: não diz nada
+                    notas.append((total, float(perdido[p].mean()) / total))
+    fortes = [n for t, n in notas if t > 0.8]                  # borrada demais quase não tem pedaço forte: vale o que houver
+    usar = fortes if len(fortes) >= 4 else [n for _, n in notas]
+    return float(np.percentile(usar, 80)) if len(usar) >= 4 else 1.0
+
+
+def aviso(img: Image.Image, largura: int, altura: int) -> str | None:
+    if max(largura or 0, altura or 0) < 400:
+        return "Qualidade muito baixa"
+    return "Foto borrada" if nitidez(img) < NITIDEZ_MINIMA else None
 
 
 # ============================================================================ banco e fila

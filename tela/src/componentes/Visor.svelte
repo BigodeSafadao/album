@@ -259,6 +259,7 @@
 
   // ------------------------------------------------------------------ aprimorar com IA
 
+  let balao = $state(""), balaoTimer;
   async function aprimorar() {
     if (!det || det.tipo !== "foto" || !quadro) return;
     menu = false;
@@ -270,6 +271,7 @@
       const e = await post(`/api/midias/${id}/aprimorar`);
       if (minha !== vez) return;
       apr = e;
+      if (e.aviso) { clearTimeout(balaoTimer); balao = e.aviso; balaoTimer = setTimeout(() => (balao = ""), 5000); }
       if (e.fase === "pronta") mostrarAprimorada(true); else acompanharApr(id, minha, true);
     } catch (e) { if (minha === vez) apr = { fase: null, fracao: 0 }; avisar(e.message, { ms: 6000 }); }
   }
@@ -574,7 +576,7 @@
   <div class="palco">
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div class="area" style="position:absolute;inset:0" bind:this={area}
-         onwheel={rodinha} ondblclick={duploClique} onpointerdowncapture={apertar} onpointermove={mover}
+         ondragstart={(e) => e.preventDefault()} onwheel={rodinha} ondblclick={duploClique} onpointerdowncapture={apertar} onpointermove={mover}
          onpointerup={soltar} onpointercancel={soltar} onclick={cliqueNaArea}></div>
     <div class="barra">
       <button class="icone" title="Voltar (Esc)" onclick={() => fechar()}><Icone nome="voltar" /></button>
@@ -609,6 +611,7 @@
     </div>
     <button class="seta esq" title="Anterior (←)" onclick={() => ir(-1)}><Icone nome="anterior" tamanho={30} /></button>
     <button class="seta dir" title="Próxima (→)" onclick={() => ir(1)}><Icone nome="proxima" tamanho={30} /></button>
+    {#if balao && apr.fase}<div class="balao-apr" role="status">{balao}</div>{/if}
     {#if apr.fase === "fila" || apr.fase === "trabalhando"}
       <div class="pilula-apr"><span class="giro pequeno"></span><span>{apr.fase === "fila" ? "Preparando a IA…" : apr.fracao < 1 ? `Aprimorando ${Math.floor(apr.fracao * 100)}%` : "Terminando…"}</span>
         <i style="width:{apr.fracao * 100}%"></i><button onclick={cancelarApr}>Cancelar</button></div>

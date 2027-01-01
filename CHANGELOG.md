@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 0.16.0 — desempenho
+
+- **Modos** (Ferramentas → Desempenho): automático (leve enquanto o PC está em uso, força total depois de 3 minutos parado), leve, médio e força total.
+- **Ajuste constante**: a cada 2 segundos o app mede quanto os outros programas usam do processador. Com uso alto (jogo em janela, por
+  exemplo), a IA para, e volta depois de 30 segundos de folga. Em força total, só a tela cheia faz parar.
+- **Teste de 2 minutos**: mede núcleos, tamanho de bloco, 1, 2 e 3 IAs juntas, placa de vídeo e memória. IAs só rodam juntas se
+  renderem pelo menos 10% a mais e houver memória. O app avisa quando uma peça do PC mudou.
+- **Varinha**: continua com prioridade sobre tudo, e um balão avisa quando a foto é borrada ou pequena demais.
+- **Aprimorar sozinho**: agora vem desligado, inclusive para quem já tinha o app.
+- Corrigido: com zoom, arrastar a foto pegava a imagem como arquivo em vez de mover.
+
 ## 0.15.2 — aprimorar no ritmo do seu processador
 
 - Na primeira vez, o app mede qual tamanho de bloco e quantos núcleos são mais rápidos neste PC, e guarda a medição.

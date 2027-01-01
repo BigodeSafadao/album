@@ -18,7 +18,7 @@
     { tela: "trancada", ic: "cadeado", nome: "Pasta trancada" },
     { sep: true },
     { tela: "celular", ic: "celular", nome: "Importar do celular" },
-    { tela: "ferramentas", ic: "ferramentas", nome: "Ferramentas", tambem: ["copias", "iguais", "backup", "limpeza", "sembackup", "ia", "recepcao"] },
+    { tela: "ferramentas", ic: "ferramentas", nome: "Ferramentas", tambem: ["copias", "iguais", "backup", "limpeza", "sembackup", "ia", "recepcao", "desempenho"] },
     { tela: "bibliotecas", ic: "pastaFechada", nome: "Bibliotecas" },
     { tela: "unidades", ic: "hd", nome: "Unidades e HDs" },
   ];

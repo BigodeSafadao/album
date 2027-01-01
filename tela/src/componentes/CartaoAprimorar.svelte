@@ -24,7 +24,7 @@
       Ela desenha detalhes que não estavam na foto, por isso a original sempre fica guardada.</p>
     <label class="linha-ia"><input type="checkbox" checked={s.segundo_plano} onchange={(e) => mudar({ segundo_plano: e.currentTarget.checked })} />
       <div>Aprimorar as outras aos poucos, com a janela fechada
-        <div class="meta">Por ordem de chegada, começando pelas que têm menos de 4 mil pixels. Prints e fotos com texto ficam de fora, porque a IA entorta letras.</div></div></label>
+        <div class="meta">Vem desligado. Por ordem de chegada, começando pelas que têm menos de 4 mil pixels. Prints e fotos com texto ficam de fora, porque a IA entorta letras.</div></div></label>
     <label class="linha-ia"><input type="checkbox" bind:checked={sozinha} onchange={() => Prefs.gravar("aprimorada.sozinha", sozinha)} />
       <div>Abrir já na versão aprimorada, quando ela existir</div></label>
     <div class="meta" style="margin:10px 0">{numero(s.feitas)} prontas · faltam {numero(s.faltam)} · {tamanho(s.bytes)} de

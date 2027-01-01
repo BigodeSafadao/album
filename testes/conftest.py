@@ -57,6 +57,16 @@ def exiftool():
 
 
 @pytest.fixture(autouse=True)
+def pc_folgado(monkeypatch):
+    """Os outros programas da máquina de teste não podem pausar o motor no meio de um teste."""
+    from galeria import desempenho
+
+    monkeypatch.setattr(desempenho.Medidor, "ler", lambda self: (0.0, 0.0))
+    d = desempenho.DESEMPENHO
+    d.outros, d._pausado, d.teste, d.resultado = 0.0, False, None, None
+
+
+@pytest.fixture(autouse=True)
 def sem_modo_jogo(monkeypatch):
     """Os testes não podem depender do que está na tela do PC: se houver um jogo ou vídeo em tela
     cheia (inclusive no outro monitor), o motor seguraria o trabalho pesado e o teste esperaria à toa."""

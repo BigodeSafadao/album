@@ -196,6 +196,11 @@
       <div class="corpo-f"><h3>Inteligência artificial</h3>
         <p>Busca por texto ("praia", "bolo", "cachorro") e fotos parecidas. Roda no seu PC: nenhuma foto sai do computador.</p></div>
     </a>
+    <a class="ferramenta" href="#/desempenho">
+      <div class="ic-f"><Icone nome="raio" tamanho={28} /></div>
+      <div class="corpo-f"><h3>Desempenho</h3>
+        <p>Quanto do PC o app usa (automático, leve, médio ou força total) e o teste de 2 minutos.</p></div>
+    </a>
     <a class="ferramenta" href="#/celular">
       <div class="ic-f"><Icone nome="celular" tamanho={28} /></div>
       <div class="corpo-f"><h3>Importar do celular</h3>

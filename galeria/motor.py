@@ -20,6 +20,7 @@ from datetime import datetime
 from typing import Callable
 
 from galeria import caminhos
+from galeria.desempenho import DESEMPENHO, Medidor
 from galeria.banco import backup_diario, conectar
 from galeria.config import Pastas, carregar_config
 from galeria import geracao, momentos, organizacao, series
@@ -50,6 +51,9 @@ ESPERA_VIGIA = 4.0
 REVARRER_A_CADA_HORAS = 6
 TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais", "aprimorar"}
 ESPERA_TELA_CHEIA = 15.0
+# Trabalhos de IA que podem andar lado a lado (só se o teste de desempenho mostrar que compensa neste PC).
+LADO_A_LADO = ("ia_reforco", "ia_partes", "rostos_de_perto", "texto", "aprimorar")
+TAREFAS_IA = {"ia", "rostos", *LADO_A_LADO}
 
 
 class Motor:
@@ -71,6 +75,10 @@ class Motor:
         self.acordar = threading.Event()
         self.progresso = Progresso()
         self.ritmo = Ritmo(pastas.raiz / "ritmo.json")
+        self._deste_fio = threading.local()
+        self.ajudantes: dict[int, dict] = {}        # IAs rodando ao lado da principal: {número: {tipo, progresso}}
+        DESEMPENHO.carregar(pastas.raiz / "desempenho.json", carregar_config(pastas).get("desempenho"))
+        DESEMPENHO.ignorar_outros = lambda: (self.tarefa_atual or {}).get("tipo") in ("gerar_miniaturas", "preparar_videos")
         self.tarefa_atual: dict | None = None
         self.ultimo_erro: str | None = None
         self.unidades: dict[str, UnidadeDetectada] = {}
@@ -120,7 +128,8 @@ class Motor:
         self._enfileirar_etapa2()
         self.enfileirar("lixeira_automatica", {}, prioridade=-3)
         for alvo, nome in ((self._laco_trabalho, "motor-trabalho"), (self._laco_monitor, "motor-monitor"),
-                           (self._laco_lugares, "motor-lugares")):
+                           (self._laco_lugares, "motor-lugares"), (self._laco_desempenho, "motor-desempenho"),
+                           (lambda: self._laco_ajudante(1), "motor-ajudante-1"), (lambda: self._laco_ajudante(2), "motor-ajudante-2")):
             t = threading.Thread(target=alvo, name=nome, daemon=True)
             t.start()
             self._threads.append(t)
@@ -191,7 +200,7 @@ class Motor:
 
     def tela_cheia(self) -> bool:
         """Consulta a cada 3 s se há um jogo/vídeo em tela cheia na frente (ou um vídeo tocando no app)."""
-        if time.time() < max(self._assistindo_ate, self._foco_ate):
+        if time.time() < max(self._assistindo_ate, self._foco_ate) or DESEMPENHO.nivel == "pausa" or DESEMPENHO.testando():
             return True
         momento, valor = self._tela_cheia
         if time.time() - momento > 3:
@@ -259,6 +268,7 @@ class Motor:
             self._ceder, self._prioridade_atual = False, tarefa["prioridade"]
             self.tarefa_atual = {"id": tarefa["id"], "tipo": tarefa["tipo"], "dados": json.loads(tarefa["dados"])}
             pesada = tarefa["tipo"] in TAREFAS_PESADAS
+            self._deste_fio.tipo = tarefa["tipo"]
             if pesada and self.tela_cheia():
                 self._devolver_por_tela_cheia(tarefa["id"])
                 continue
@@ -284,6 +294,59 @@ class Motor:
                 self._finalizar_tarefa(tarefa["id"], status, str(erro)[:500])
                 time.sleep(2)
 
+    # ------------------------------------------------------------------ desempenho (v0.16.0)
+
+    def _laco_desempenho(self) -> None:
+        """A cada 2 s: quanto os outros programas estão usando do processador? (jogo em janela, programa pesado...)"""
+        medidor = Medidor()
+        while not self.parar.wait(2.0):
+            try:
+                DESEMPENHO.amostra(*medidor.ler())
+            except Exception:  # noqa: BLE001
+                log.exception("Falha ao medir o uso do PC")
+
+    def _pode_ajudar(self, n: int) -> bool:
+        atual = (self.tarefa_atual or {}).get("tipo")
+        return DESEMPENHO.juntas() > n and atual in LADO_A_LADO and not self.pausado.is_set()
+
+    def _laco_ajudante(self, n: int) -> None:
+        """Segunda (e terceira) IA ao mesmo tempo. Dorme quase sempre: só trabalha com força total e se o teste mostrou ganho."""
+        self._deste_fio.ajudante = n
+        while not self.parar.wait(5.0):
+            if not self._pode_ajudar(n) or self.tela_cheia():
+                continue
+            with self.trava:
+                t = self.con.execute(f"""SELECT * FROM tarefas WHERE status = 'pendente' AND tipo IN ({",".join("?" * len(LADO_A_LADO))})
+                                         ORDER BY prioridade DESC, id LIMIT 1""", LADO_A_LADO).fetchone()
+                if t is None or t["tipo"] in {(self.tarefa_atual or {}).get("tipo"), *(a["tipo"] for a in self.ajudantes.values())}:
+                    continue
+                self.con.execute("UPDATE tarefas SET status = 'rodando', iniciada_em = ? WHERE id = ?",
+                                 (datetime.now().isoformat(timespec="seconds"), t["id"]))
+            self._deste_fio.tipo = t["tipo"]
+            self.ajudantes[n] = {"tipo": t["tipo"], "progresso": Progresso()}
+            con = conectar(self.pastas.arquivo_banco)
+            try:
+                self._executar(t["tipo"], json.loads(t["dados"]), con, self.ajudantes[n]["progresso"])
+                self._finalizar_tarefa(t["id"], "concluida")
+            except Interrompido:
+                with self.trava:
+                    self.con.execute("UPDATE tarefas SET status = 'pendente' WHERE id = ?", (t["id"],))
+            except Exception as erro:  # noqa: BLE001 (o trabalho volta para a fila e a principal cuida dele)
+                log.exception("Ajudante: tarefa %s falhou", t["tipo"])
+                with self.trava:
+                    self.con.execute("UPDATE tarefas SET status = 'pendente', tentativas = tentativas + 1, erro = ? WHERE id = ?",
+                                     (str(erro)[:500], t["id"]))
+                self.parar.wait(60)
+            finally:
+                self.ajudantes.pop(n, None)
+                con.close()
+
+    def parar_para_teste(self) -> None:
+        """O teste só começa com o app quieto (espera até 20 s a foto de agora terminar)."""
+        fim = time.time() + 20
+        while time.time() < fim and ((self.tarefa_atual or {}).get("tipo") in TAREFAS_PESADAS or self.ajudantes):
+            time.sleep(0.2)
+
     def _devolver_por_tela_cheia(self, tarefa_id: int | None) -> None:
         if tarefa_id is not None:
             with self.trava:
@@ -293,6 +356,8 @@ class Motor:
         self.progresso.fase = "aguardando"
         self.progresso.atual = ("Vídeo tocando no app: o trabalho pesado espera para ele não travar." if time.time() < self._assistindo_ate
                                 else "Aprimorando a foto que você pediu: o resto espera." if time.time() < self._foco_ate
+                                else "Teste de desempenho em andamento: o resto espera." if DESEMPENHO.testando()
+                                else "Outro programa precisa do PC: a IA espera para não deixar ele lento." if DESEMPENHO.nivel == "pausa"
                                 else "Jogo ou vídeo em tela cheia: o trabalho pesado espera para não pesar o PC.")
         self.tarefa_atual = None
         self.parar.wait(ESPERA_TELA_CHEIA)
@@ -300,7 +365,9 @@ class Motor:
 
     def _parada(self, pesada: bool = False, cede: bool = False) -> threading.Event:
         """Evento que fica 'ligado' quando é preciso parar (fechar o app, pausar ou jogo em tela cheia)."""
-        motor = self
+        motor, ajudante = self, getattr(self._deste_fio, "ajudante", 0)
+        tipo = getattr(self._deste_fio, "tipo", "")
+        forca = (DESEMPENHO.fios(), DESEMPENHO.juntas()) if tipo in TAREFAS_IA else None
 
         class _Combinado(threading.Event):
             def is_set(self_inner) -> bool:  # noqa: N805
@@ -308,12 +375,16 @@ class Motor:
                     return True
                 if cede and motor._ceder:
                     return True
+                if ajudante and not motor._pode_ajudar(ajudante):
+                    return True
+                if forca and forca != (DESEMPENHO.fios(), DESEMPENHO.juntas()):
+                    return True                     # mudou quanto do PC dá para usar: recomeça do ponto em que estava, na força nova
                 return pesada and motor.tela_cheia()
 
         return _Combinado()
 
-    def _executar(self, tipo: str, dados: dict) -> None:
-        con = self.con_trabalho
+    def _executar(self, tipo: str, dados: dict, con=None, progresso: Progresso | None = None) -> None:
+        con, progresso = con or self.con_trabalho, progresso or self.progresso
         config = carregar_config(self.pastas)
         fuso = config.get("fuso_padrao", "America/Sao_Paulo")
         if tipo == "varrer_biblioteca":
@@ -330,7 +401,7 @@ class Motor:
             resumo = varrer_biblioteca(
                 con, bib_id, unidade.raiz,
                 pastas_excluidas=[str(self.pastas.raiz), str(RAIZ_PROJETO)],
-                progresso=self.progresso, parar=self._parada(),
+                progresso=progresso, parar=self._parada(),
             )
             log.info("Varredura de '%s': %s", linha["nome"], resumo)
             self.enfileirar("processar_pendentes", {})
@@ -340,7 +411,7 @@ class Motor:
             videos = dados.get("quais") == "videos"
             resumo = processar_pendentes(
                 con, self.exiftool, self._raizes_conectadas(con), fuso,
-                progresso=self.progresso, parar=self._parada(), quais="videos" if videos else "fotos",
+                progresso=progresso, parar=self._parada(), quais="videos" if videos else "fotos",
                 limite=20 if videos else None,       # de pouco em pouco: foto nova passa na frente
             )
             if self._parada().is_set():
@@ -353,7 +424,7 @@ class Motor:
             if not self.exiftool:
                 return
             n = geracao.reler_metadados(con, self.exiftool, self._raizes_conectadas(con), fuso,
-                                        progresso=self.progresso, parar=self._parada())
+                                        progresso=progresso, parar=self._parada())
             if n:
                 log.info("Metadados relidos: %d mídia(s)", n)
         elif tipo == "agrupar":
@@ -378,7 +449,7 @@ class Motor:
                 if ia.texto_ligado(config) and ia.texto_pronto(config):
                     self.enfileirar("texto", {}, prioridade=-4)
                 return
-            resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=progresso,
                                   parar=self._parada(pesada=True))
             if resumo["feitas"] or resumo["erros"]:
                 log.info("IA: %s", resumo)
@@ -393,14 +464,14 @@ class Motor:
             from galeria import ia
             if not config.get("ia_ligada") or not ia.reforco_pronto(config):
                 return
-            resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=progresso,
                                   parar=self._parada(pesada=True, cede=True), modelo=ia.CLIP2)
             if resumo["feitas"] or resumo["erros"]:
                 log.info("IA (modelo grande): %s", resumo)
             self.enfileirar("ia_sugestoes", {}, prioridade=-3)
         elif tipo == "quase_iguais":
             from galeria import quase_iguais
-            resumo = quase_iguais.atualizar(con, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = quase_iguais.atualizar(con, self.pastas.miniaturas, progresso=progresso,
                                             parar=self._parada(pesada=True, cede=True))
             if resumo["novas"] or resumo["pares"]:
                 log.info("Fotos quase iguais: %s", resumo)
@@ -408,7 +479,7 @@ class Motor:
             from galeria import detalhes, ia
             if not config.get("ia_ligada") or not ia.modelo_pronto(config):
                 return
-            resumo = detalhes.ler_partes(con, config, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = detalhes.ler_partes(con, config, self.pastas.miniaturas, progresso=progresso,
                                          parar=self._parada(pesada=True, cede=True))
             if resumo["feitas"] or resumo["erros"]:
                 log.info("IA (detalhes): %s", resumo)
@@ -417,7 +488,7 @@ class Motor:
             if not config.get("ia_ligada") or config.get("ia_rostos", True) is False \
                     or not ia.modelo_pronto(config, ia.ROSTOS):
                 return
-            resumo = rostos.ler_de_perto(con, config, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = rostos.ler_de_perto(con, config, self.pastas.miniaturas, progresso=progresso,
                                          parar=self._parada(pesada=True, cede=True))
             if resumo["fotos"] or resumo["erros"]:
                 log.info("IA (rostos de perto): %s", resumo)
@@ -442,7 +513,7 @@ class Motor:
             from galeria import ia, texto
             if not config.get("ia_ligada") or not ia.texto_ligado(config) or not ia.texto_pronto(config):
                 return
-            resumo = texto.ler_textos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = texto.ler_textos(con, config, self.pastas.miniaturas, progresso=progresso,
                                       parar=self._parada(pesada=True, cede=True))
             if resumo["fotos"] or resumo["erros"]:
                 log.info("IA (texto): %s", resumo)
@@ -451,7 +522,7 @@ class Motor:
             if not config.get("ia_ligada") or config.get("ia_rostos", True) is False \
                     or not ia.modelo_pronto(config, ia.ROSTOS):
                 return
-            resumo = rostos.ler_rostos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+            resumo = rostos.ler_rostos(con, config, self.pastas.miniaturas, progresso=progresso,
                                        parar=self._parada(pesada=True))
             if resumo["fotos"] or resumo["erros"]:
                 log.info("IA (rostos): %s", resumo)
@@ -470,7 +541,7 @@ class Motor:
             self._lixeira_automatica(con, config)
         elif tipo == "aprimorar":
             from galeria import aprimorar
-            if config.get("aprimorar_sozinho", True) is False or not self.em_segundo_plano():
+            if not config.get("aprimorar_auto") or not self.em_segundo_plano():
                 return
             parada, motor = self._parada(pesada=True, cede=True), self
 
@@ -481,7 +552,7 @@ class Motor:
             aprimorar.MOTOR.guardar_em = self.pastas.raiz / "aprimorar.json"
             resumo = aprimorar.em_segundo_plano(
                 con, config, self.pastas.raiz, lambda c, i: geracao.caminho_disponivel(c, i, raizes), list(raizes),
-                self.exiftool_caminho, self.progresso, _SoSemJanela())
+                self.exiftool_caminho, progresso, _SoSemJanela())
             self._aprimorar_cheio = resumo["cheio"]
             if resumo["feitas"] or resumo["erros"]:
                 log.info("Aprimorar em segundo plano: %s", resumo)
@@ -492,7 +563,7 @@ class Motor:
             padrao = max(1, min(4, nucleos() // 2))
             resumo = geracao.gerar_miniaturas_pendentes(
                 con, self.pastas.miniaturas, self._raizes_conectadas(con), self.exiftool_caminho, self.ffmpeg,
-                progresso=self.progresso, parar=self._parada(pesada=True),
+                progresso=progresso, parar=self._parada(pesada=True),
                 trabalhadores=int(config.get("trabalhadores_miniaturas") or padrao), quais=dados.get("quais", "tudo"),
             )
             if resumo["feitas"] or resumo["erros"]:
@@ -502,7 +573,7 @@ class Motor:
                 return
             resumo = geracao.preparar_videos_pendentes(
                 con, self.pastas.miniaturas, self._raizes_conectadas(con), self.ffmpeg, self.codificadores,
-                progresso=self.progresso, parar=self._parada(pesada=True),
+                progresso=progresso, parar=self._parada(pesada=True),
                 limite_minutos=float(config.get("converter_videos_ate_minutos") or 10),
             )
             if any(resumo.values()):
@@ -785,6 +856,8 @@ class Motor:
             "ffmpeg": self.ffmpeg_versao,
             "placa_de_video": "h264_nvenc" in self.codificadores if self.ffmpeg else False,
             "tela_cheia": self.esperando_tela_cheia,
+            "ao_lado": [{"tipo": a["tipo"], "fase": a["progresso"].fase, "feitos": a["progresso"].feitos, "total": a["progresso"].total}
+                        for a in list(self.ajudantes.values())],
             "ultimo_erro": self.ultimo_erro,
         }
 

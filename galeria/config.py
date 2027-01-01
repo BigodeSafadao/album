@@ -99,7 +99,8 @@ CONFIG_PADRAO: dict = {
     "ia_sozinha": True,       # v0.13.0: a IA junta sozinha as pessoas repetidas de que tem certeza (e anota)
     "segundo_plano": True,    # v0.13.0: fechar a janela deixa o app rodando, com o ícone perto do relógio
     "abrir_com_windows": False,
-    "aprimorar_sozinho": True,  # v0.15.0: com a janela fechada, aprimorar as fotos aos poucos
+    "aprimorar_auto": False,    # v0.16.0: com a janela fechada, aprimorar as fotos aos poucos (desligado de fábrica)
+    "desempenho": "auto",       # v0.16.0: auto, leve, medio ou forca
     "aprimorar_gb": 20,         # quanto espaço elas podem ocupar
     "ia_texto": True,         # Etapa 7.3: ler o texto dentro das fotos (prints, documentos)
 }

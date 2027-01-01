@@ -1,8 +1,11 @@
 {
-  "versao": "0.15.2",
-  "tag": "v0.15.2",
+  "versao": "0.16.0",
+  "tag": "v0.16.0",
   "data": "2027-01-01",
   "notas": [
-    "Aprimorar com IA: o app mede o seu processador na primeira vez (cerca de meio minuto) e usa o jeito mais rápido para ele."
+    "Desempenho (em Ferramentas): modos automático, leve, médio e força total, e um teste de 2 minutos que acha o melhor ajuste para o seu PC.",
+    "Se um jogo ou outro programa precisar do PC, a IA para e volta sozinha depois.",
+    "Foto com zoom: agora dá para clicar e arrastar para qualquer lado.",
+    "Aprimorar as fotos sozinho agora vem desligado (liga em Inteligência artificial). A varinha avisa quando a foto é borrada."
   ]
 }

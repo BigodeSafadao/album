@@ -13,7 +13,9 @@ from pydantic import BaseModel
 from galeria import aprimorar
 from galeria.banco import conectar
 from galeria.config import carregar_config, salvar_config
+from galeria.desempenho import DESEMPENHO, MODOS, Teste
 from galeria.geracao import caminho_disponivel
+from galeria.miniaturas import caminho_miniatura
 from galeria.recepcao.caixa import Recusado
 from galeria.recepcao.conectores import Falhou
 from galeria.recepcao.servico import Recepcao
@@ -22,6 +24,10 @@ from galeria.recepcao.servico import Recepcao
 class PedidoAprimorar(BaseModel):
     segundo_plano: bool | None = None
     gb: float | None = None
+
+
+class PedidoDesempenho(BaseModel):
+    modo: str
 
 
 class PedidoRecepcao(BaseModel):
@@ -55,6 +61,8 @@ def registrar(app, s: SimpleNamespace) -> None:
         return guardados["pedidos"]
 
     def fechar() -> None:
+        if DESEMPENHO.teste is not None:
+            DESEMPENHO.teste.parar.set()
         if guardados["pedidos"] is not None:
             guardados["pedidos"].encerrar()
     s.fechar_aprimorar = fechar
@@ -78,8 +86,56 @@ def registrar(app, s: SimpleNamespace) -> None:
         pronta = da_midia(m)
         if pronta and pronta["versao"] >= aprimorar.VERSAO:
             return {"fase": "pronta", "fracao": 1.0, **pronta}
+        if DESEMPENHO.testando():
+            raise HTTPException(409, "O teste de desempenho está rodando. Espere ele terminar.")
         s.original_ou_erro(midia_id)
-        return pedidos().pedir(midia_id)
+        return {**pedidos().pedir(midia_id), "aviso": aviso_de(m)}
+
+    def aviso_de(m: dict) -> str | None:
+        """Borrada ou pequena demais: avisa que a IA faz pouco por ela."""
+        try:
+            previa = caminho_miniatura(estado().pastas.miniaturas, m["hash"], "p")
+            with Image.open(previa) as img:
+                return aprimorar.aviso(img, m["largura"], m["altura"])
+        except Exception:  # noqa: BLE001 (sem prévia: sem aviso)
+            return None
+
+    # ======================================================================== desempenho
+
+    def desempenho() -> dict:
+        config = carregar_config(estado().pastas)
+        return {**DESEMPENHO.publico(), "placa_ligada": config.get("ia_placa", True) is not False,
+                "tela_cheia": config.get("pausar_em_tela_cheia", True) is not False}
+
+    @app.get("/api/desempenho")
+    def ver_desempenho():
+        return desempenho()
+
+    @app.patch("/api/desempenho")
+    def mudar_desempenho(pedido: PedidoDesempenho):
+        if pedido.modo not in MODOS:
+            raise HTTPException(400, "Modo desconhecido.")
+        config = carregar_config(estado().pastas)
+        config["desempenho"] = pedido.modo
+        salvar_config(estado().pastas, config)
+        DESEMPENHO.mudar_modo(pedido.modo)
+        return desempenho()
+
+    @app.post("/api/desempenho/teste")
+    def comecar_teste():
+        if guardados["pedidos"] is not None and guardados["pedidos"].atual is not None:
+            raise HTTPException(409, "Espere a foto que está sendo aprimorada terminar.")
+        if not DESEMPENHO.testando():
+            m = estado().motor
+            DESEMPENHO.teste = Teste(DESEMPENHO, m.parar_para_teste, m.acordar.set)
+            DESEMPENHO.decidir()
+        return desempenho()
+
+    @app.delete("/api/desempenho/teste")
+    def cancelar_teste():
+        if DESEMPENHO.teste is not None:
+            DESEMPENHO.teste.parar.set()
+        return desempenho()
 
     @app.get("/api/midias/{midia_id}/aprimorar")
     def andamento(midia_id: int):
@@ -129,7 +185,7 @@ def registrar(app, s: SimpleNamespace) -> None:
         config = carregar_config(e.pastas)
         with e.trava:
             c = aprimorar.contar(e.con)
-        return {**c, "segundo_plano": config.get("aprimorar_sozinho", True) is not False,
+        return {**c, "segundo_plano": bool(config.get("aprimorar_auto")),
                 "gb": float(config.get("aprimorar_gb") or aprimorar.LIMITE_GB),
                 "medidas": {k: round(v, 3) if v < 1e6 else None for k, v in aprimorar.MOTOR.medidas.items()}, "nucleos": aprimorar.MOTOR.fios, "bloco": aprimorar.MOTOR.bloco,
                 "onde": {True: "placa de vídeo", False: "processador", None: None}[aprimorar.MOTOR.placa]}
@@ -142,7 +198,7 @@ def registrar(app, s: SimpleNamespace) -> None:
     def mudar(pedido: PedidoAprimorar):
         config = carregar_config(estado().pastas)
         if pedido.segundo_plano is not None:
-            config["aprimorar_sozinho"] = pedido.segundo_plano
+            config["aprimorar_auto"] = pedido.segundo_plano
         if pedido.gb is not None:
             if not 1 <= pedido.gb <= 2000:
                 raise HTTPException(400, "Escolha de 1 a 2000 GB.")

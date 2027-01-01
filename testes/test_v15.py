@@ -116,6 +116,7 @@ def test_botao_aprimorar(com_fotos, tmp_path, pastas):
 
 def test_segundo_plano_em_ordem_e_cede_a_vez(com_fotos, monkeypatch):
     c, ids, app, pasta = com_fotos
+    c.patch("/api/aprimorar", json={"segundo_plano": True})                          # vem desligado de fábrica
     e = app.state.estado
     con, motor = e.con, e.motor
     for i in ids:

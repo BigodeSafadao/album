@@ -139,7 +139,7 @@ main { position: relative; overflow: hidden; }
 .visor .palco { position: relative; flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center;
   user-select: none; }
 .visor .quadro { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.visor .quadro img { width: 100%; height: 100%; display: block; }
+.visor .quadro img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; user-select: none; }
 .visor .quadro img.cima { position: absolute; inset: 0; opacity: 0; transition: opacity .2s; }
 .visor .quadro img.cima.ok { opacity: 1; }
 .visor video { max-width: 100%; max-height: 100%; outline: none; }
@@ -1093,3 +1093,9 @@ body:has(.modal-fundo) .aviso-dia:not(.aviso-atualizacao) { display: none; }   /
 .tabela-caminhos { border-collapse: collapse; width: 100%; font-size: 13px; }
 .tabela-caminhos th { text-align: left; color: var(--suave); font-weight: 500; }
 .tabela-caminhos th, .tabela-caminhos td { white-space: normal; padding: 10px 14px 10px 0; vertical-align: top; border-bottom: 1px solid var(--borda); min-width: 110px; }
+
+/* ---------------- v0.16.0: balão da foto borrada ---------------- */
+.balao-apr { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 4; background: #e8eaed; color: #202124; border-radius: 16px; padding: 8px 16px; font-size: 14px;
+  box-shadow: 0 4px 18px rgba(0,0,0,.45); animation: entra-balao .35s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+.balao-apr::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+@keyframes entra-balao { from { opacity: 0; transform: translate(-50%, 8px) scale(.94); } }

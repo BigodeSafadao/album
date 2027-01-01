@@ -140,6 +140,7 @@
           <div class="meta" style="margin-top:10px">IA reforçada: {#if s.modelo_reforco.pronto}{numero(s.reforco.feitas)} de {numero(s.reforco.total)} fotos lidas{:else if s.download.rodando}baixando o modelo…{:else}o modelo ainda não baixou (começa sozinho com o app aberto) <button class="link-sutil" onclick={baixar}>Baixar agora</button>{/if}</div>
           {#if s.modelo_reforco.pronto}<div class="progresso"><div style="width:{pct(s.reforco.feitas + s.reforco.erros, s.reforco.total).toFixed(1)}%"></div></div>{/if}
         {/if}
+        <p class="meta">Quer mais rápido ou mais leve? <a href="#/desempenho">Escolha em Desempenho</a>.</p>
         <p class="meta">Tudo o que a IA já leu fica guardado: fechar ou atualizar o app não apaga nada.</p>
         <div class="acoes" style="justify-content:flex-start">
           {#if f.feitas}<button class="btn" onclick={() => ir("explorar")}><Icone nome="busca" tamanho={18} />Experimentar a busca</button>{/if}
