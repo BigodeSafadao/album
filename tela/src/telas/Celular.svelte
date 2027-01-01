@@ -59,7 +59,7 @@
 </script>
 
 <div class="tela-pagina" style="position:absolute;inset:0">
-  <h1>Importar do celular</h1>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><button class="icone" title="Voltar para Ferramentas" onclick={() => ir("ferramentas")}><Icone nome="voltar" /></button><h1 style="margin:0">Importar do celular</h1></div>
   <p class="sub">Conecte o iPhone ou o Android no PC pelo cabo USB. O app copia só as fotos e vídeos que ainda não vieram,
     confere cada um e organiza por celular, ano e mês. <b>Nada é apagado do celular.</b></p>
 

@@ -43,7 +43,7 @@
 
 <div class="tela-mapa">
   <aside class="lista-lugares">
-    <h1>Mapa e lugares</h1>
+    <h1>Mapa</h1>
     {#if d}
       <p class="meta">{numero(com)} de {numero(d.total)} fotos e vídeos têm lugar: {numero(d.origens.foto)} pelo GPS{d.origens.perto ? `, ${numero(d.origens.perto)} deduzidos pelo horário` : ""}{d.origens.voce ? `, ${numero(d.origens.voce)} marcados por você` : ""}.</p>
       <p class="meta">Para pôr as outras no mapa: selecione as fotos e clique em <Icone nome="mapa" tamanho={15} /> <b>Dizer onde foi</b>.</p>

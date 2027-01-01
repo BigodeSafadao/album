@@ -2,10 +2,11 @@
   // Visualizador: foto ou vídeo em tela cheia, com zoom, informações, favoritar, lixeira e álbuns.
   import { onDestroy, onMount } from "svelte";
   import Icone from "./Icone.svelte";
-  import { api, patch, post } from "../lib/api.js";
+  import { api, miniatura, patch, post } from "../lib/api.js";
   import { acao, app, avisar, baixarMidias, dadosMudaram, excluirParaSempre, ir as irPara, mostrarNaPasta } from "../lib/estado.svelte.js";
   import { IDX as I } from "../lib/linha.js";
   import { criarPlayer } from "../lib/player.js";
+  import { decolar, miniaturaNaTela, pousar, semAnimacao } from "../lib/voo.js";
   import { moverParaTrancada } from "../lib/selecao.js";
   import { dataLonga, digitando, duracao, NOMES, Prefs, tamanho } from "../lib/util.js";
 
@@ -73,6 +74,7 @@
     observador.observe(area);
     mostrar(app.visor.chave, app.visor.i);
     acordar();
+    abrirVoando();
     api("/api/marcadores").then((m) => (todosMarcadores = m)).catch(() => {});
   });
   onDestroy(() => {
@@ -84,9 +86,33 @@
   });
   function aoVoltar() { fechar(true); }
 
+  // v0.17.0: a foto cresce a partir da miniatura e volta para ela ao fechar.
+  let abrindo = $state(false);
+  const noQuadro = (w, h) => {
+    const r = area.getBoundingClientRect(), e = Math.min(r.width / w, r.height / h, ehVideo ? Infinity : 1);
+    return { x: r.left + (r.width - w * e) / 2, y: r.top + (r.height - h * e) / 2, w: w * e, h: h * e };
+  };
+  async function abrirVoando() {
+    const mini = atual && !semAnimacao() && miniaturaNaTela(atual.id);
+    if (!mini) return;
+    const it = itemAtual(), w = (it && it[I.LARG]) || mini.nw, h = (it && it[I.ALT]) || mini.nh;
+    if (!w || !h) return;
+    abrindo = true;
+    const tirar = await decolar(miniatura(atual.id), noQuadro(w, h), mini);
+    abrindo = false;
+    requestAnimationFrame(() => requestAnimationFrame(tirar));
+  }
+  function fecharVoando() {
+    if (!atual || semAnimacao()) return;
+    const v = ehVideo && area.querySelector("video");
+    const r = quadro ? quadro.getBoundingClientRect() : v && v.videoWidth ? noQuadro(v.videoWidth, v.videoHeight) : null;
+    pousar(miniatura(atual.id, "p"), r, atual.id);
+  }
+
   function fechar(peloHistorico) {
     if (!app.visor) return;
     const ref = atual && (grade.localizar(atual.id) || atual);
+    fecharVoando();
     app.visor = null;
     if (!peloHistorico) history.back();
     if (ref) grade.revelar(ref.chave, ref.i);
@@ -168,7 +194,9 @@
     const p = posAtual();
     if (!p) return;
     const r = await grade.vizinho(p.chave, p.i, passo);
-    if (r && app.visor) mostrar(r.chave, r.i);
+    if (!r || !app.visor) return;
+    mostrar(r.chave, r.i);
+    if (quadro && !semAnimacao()) quadro.animate([{ opacity: .35, translate: `${passo * 36}px 0` }, { opacity: 1, translate: "0 0" }], { duration: 200, easing: "cubic-bezier(.22,.8,.24,1)" });
   }
 
   async function preCarregar(chave, i) {
@@ -572,7 +600,7 @@
 <svelte:window onkeydown={tecla} />
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div class="visor" class:calmo bind:this={el} onmousemove={acordar} role="dialog" aria-modal="true" tabindex="-1">
+<div class="visor" class:calmo class:abrindo bind:this={el} onmousemove={acordar} role="dialog" aria-modal="true" tabindex="-1">
   <div class="palco">
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div class="area" style="position:absolute;inset:0" bind:this={area}

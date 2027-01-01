@@ -23,6 +23,11 @@
     <h1>Álbuns</h1>
     <button class="btn" onclick={criar}>+ Criar álbum</button>
   </div>
+  <div class="atalhos-albuns">
+    <a href="#/favoritos"><Icone nome="estrela" tamanho={22} />Favoritos</a>
+    <a href="#/pastas"><Icone nome="pasta" tamanho={22} />Pastas do HD</a>
+    <a href="#/marcadores"><Icone nome="marcador" tamanho={22} />Marcadores</a>
+  </div>
   {#if albuns && !meus.length}
     <p class="sub">Nenhum álbum seu ainda. Crie um aqui ou selecione fotos na tela Fotos e use ＋ “Adicionar a um álbum”.</p>
   {/if}

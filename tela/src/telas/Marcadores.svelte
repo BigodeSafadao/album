@@ -1,7 +1,7 @@
 <script>
   import Icone from "../componentes/Icone.svelte";
   import { api, miniatura } from "../lib/api.js";
-  import { app, avisar } from "../lib/estado.svelte.js";
+  import { app, avisar, ir } from "../lib/estado.svelte.js";
   import { numero } from "../lib/util.js";
 
   let marcadores = $state(null);
@@ -10,7 +10,7 @@
 
 <div class="tela-pagina" style="position:absolute;inset:0">
   <div class="linha-topo" style="margin-bottom:22px">
-    <div><h1>Marcadores</h1>
+    <div><div style="display:flex;align-items:center;gap:8px"><button class="icone" title="Voltar para Álbuns" onclick={() => ir("albuns")}><Icone nome="voltar" /></button><h1 style="margin:0">Marcadores</h1></div>
       <p class="sub" style="margin:0">Etiquetas suas para achar as fotos depois (ex.: Praia, Família, Documentos). Uma foto pode ter vários.</p></div>
   </div>
   {#if marcadores && !marcadores.length}

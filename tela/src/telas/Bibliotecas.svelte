@@ -1,7 +1,8 @@
 <script>
+  // Meus HDs: os discos, as pastas de cada um e o que o app está fazendo agora (v0.17.0: antes eram duas telas).
   import { onDestroy, onMount } from "svelte";
   import { api, apagar, patch, post } from "../lib/api.js";
-  import { app, atualizarMotor, avisar } from "../lib/estado.svelte.js";
+  import { app, atualizarMotor, avisar, dadosMudaram, ir } from "../lib/estado.svelte.js";
   import { duracao, falta, NOMES, numero, prontoAs, tamanho } from "../lib/util.js";
   import Icone from "../componentes/Icone.svelte";
 
@@ -10,6 +11,47 @@
   let seletor = $state(null);   // { caminho, pai, pastas }
   let opcoes = $state(null);    // { bib, nome, pastas: [...], ignorar, minutos, navegando: {dados} }
   let timer;
+  let saude = $state(null), unidades = $state(null);
+  const tipos = { interno: "HD interno", removivel: "HD externo / pendrive", rede: "Rede", desconhecido: "Unidade" };
+  async function carregarDiscos() {
+    try { [saude, unidades] = await Promise.all([api("/api/saude"), api("/api/unidades")]); } catch (e) { avisar(e.message); }
+  }
+  // Primeiro os que já estão no álbum. Pasta de um disco que o Windows não mostra mais continua na lista.
+  const discos = $derived([...(unidades || [])].sort((a, b) => (b.bibliotecas ? 1 : 0) - (a.bibliotecas ? 1 : 0) || (b.conectada ? 1 : 0) - (a.conectada ? 1 : 0)));
+  const soltas = $derived(unidades ? bibs.filter((b) => !unidades.some((u) => u.serial === b.serial)) : []);
+  const nomeDe = (u) => `${u.apelido || u.rotulo || "Disco"}${u.conectada && u.letra ? ` (${u.letra}:)` : ""}`;
+
+  function discoInteiro(u) {
+    let texto = "O app vai ler o disco inteiro e juntar as fotos e vídeos dele na mesma linha do tempo dos outros HDs. "
+      + "Pastas do Windows, de programas e de jogos são puladas. Foto repetida entre HDs aparece uma vez só. Nada é alterado no disco.";
+    if (u.bibliotecas) texto += `\n\nAs ${u.bibliotecas} pasta(s) deste disco que já estão no álbum passam a fazer parte do disco inteiro, sem perder nada (favoritos, álbuns e o que já foi lido continuam).`;
+    if (u.sistema) texto += "\n\nAtenção: este é o disco do Windows. Ele costuma ter imagens de programas e downloads que não são fotos suas; se preferir, escolha só as pastas dele.";
+    app.dialogo = {
+      tipo: "confirmar", titulo: `Adicionar ${nomeDe(u)} inteiro ao álbum?`, texto, botao: "Adicionar e analisar",
+      aoConfirmar: async () => {
+        await post(`/api/unidades/${encodeURIComponent(u.serial)}/disco-inteiro`);
+        avisar(`${nomeDe(u)} entrou no álbum. A análise aparece aqui em cima.`, { ms: 6000 });
+        atualizarMotor(); carregarDiscos(); carregar();
+      },
+    };
+  }
+
+  async function tirarDoAlbum(u) {
+    try {
+      const p = await post(`/api/unidades/${encodeURIComponent(u.serial)}/tirar-do-album`, { confirmar: false });
+      let texto = `Sai do álbum: ${p.pastas.join(", ")}.\n\n`;
+      texto += p.somem ? `${numero(p.somem)} foto(s) e vídeo(s) que só estão no álbum por este disco deixam de aparecer (as cópias de backup delas, se houver, continuam guardadas).` : "Nenhuma foto some: todas também estão em outro HD do álbum.";
+      if (p.continuam) texto += ` ${numero(p.continuam)} continuam, porque também estão em outro HD.`;
+      texto += "\n\nNADA é apagado do disco, e os outros HDs e pastas não mudam. Se você adicionar o disco de novo, favoritos e álbuns voltam.";
+      app.dialogo = {
+        tipo: "confirmar", titulo: `Tirar ${nomeDe(u)} do álbum?`, texto, botao: "Tirar do álbum", perigo: true,
+        aoConfirmar: async () => {
+          await post(`/api/unidades/${encodeURIComponent(u.serial)}/tirar-do-album`, { confirmar: true });
+          avisar(`${nomeDe(u)} saiu do álbum`); dadosMudaram(); app.novidades++; carregarDiscos(); carregar();
+        },
+      };
+    } catch (e) { avisar(e.message); }
+  }
 
   async function carregar() {
     try {
@@ -20,7 +62,7 @@
     } catch (e) { console.warn(e); }
   }
   onMount(() => {
-    carregar();
+    carregar(); carregarDiscos();
     timer = setInterval(() => { const e = app.motor; if (e && !e.erro && (e.progresso.fase !== "parado" || e.arquivos_pendentes)) carregar(); }, 3000);
   });
   onDestroy(() => clearInterval(timer));
@@ -91,7 +133,7 @@
     app.dialogo = {
       tipo: "confirmar", titulo: `Remover a pasta "${b.nome}" do app?`, botao: "Remover do app", perigo: true,
       texto: "NADA será apagado do seu HD. O que você organizou fica guardado e volta se você adicionar a pasta de novo.",
-      aoConfirmar: async () => { await apagar(`/api/bibliotecas/${b.id}`); carregar(); app.novidades++; },
+      aoConfirmar: async () => { await apagar(`/api/bibliotecas/${b.id}`); carregar(); carregarDiscos(); app.novidades++; },
     };
   }
   async function abrirSeletor(caminho) {
@@ -99,7 +141,7 @@
     catch (e) { avisar(e.message); }
   }
   async function usarPasta() {
-    try { await post("/api/bibliotecas", { caminho: seletor.caminho }); seletor = null; carregar(); atualizarMotor(); }
+    try { await post("/api/bibliotecas", { caminho: seletor.caminho }); seletor = null; carregar(); carregarDiscos(); atualizarMotor(); }
     catch (e) { avisar(e.message, { ms: 6000 }); }
   }
   // ------------------------------------------------------------------ opções de uma biblioteca
@@ -134,11 +176,31 @@
   const dataTexto = (m) => m.precisao_data === "dia" ? (m.data_local || "").slice(0, 10) + " (só o dia)" : (m.data_local || "—").replace("T", " ");
 </script>
 
+{#snippet pasta(b)}
+  {@const a = b.arquivos || {}}
+  <div class="pasta-disco">
+    <Icone nome="pastaFechada" tamanho={22} />
+    <div>
+      <div>{b.nome}</div>
+      <div class="meta">{local(b)}</div>
+      <div class="meta">{numero(a.ok || 0)} lidos{#if a.pendente} · {numero(a.pendente)} aguardando{/if}{#if a.erro} · <span class="erro">{numero(a.erro)} com erro</span>{/if}{#if a.ausente} · {numero(a.ausente)} sumidos{/if}{#if (b.pastas_excluidas || []).length} · {b.pastas_excluidas.length} pasta(s) fora do app{/if}{#if b.ignorar_videos_min} · ignora vídeos com mais de {b.ignorar_videos_min} min{/if}</div>
+      {#if b.ultima && b.ultima.mensagem}<div class="meta" style="color:var(--alerta)">{b.ultima.mensagem}</div>{/if}
+      {#if b.ultima && b.ultima.pastas_sem_acesso}<div class="meta" style="color:var(--alerta)">{b.ultima.pastas_sem_acesso} pasta(s) sem permissão de leitura (comum em HD que veio de outro PC).
+        Para liberar, rode o <b>liberar_pasta.bat</b> (pasta do app) com o caminho da pasta.</div>{/if}
+    </div>
+    <div class="acoes">
+      <button class="btn sec" onclick={() => varrer(b)}>Procurar de novo</button>
+      <button class="btn sec" onclick={() => abrirOpcoes(b)}>Opções</button>
+      <button class="icone" title="Tirar esta pasta do app (nada é apagado do HD)" onclick={() => remover(b)}><Icone nome="fechar" tamanho={20} /></button>
+    </div>
+  </div>
+{/snippet}
+
 <div class="tela-pagina" style="position:absolute;inset:0">
   <div class="linha-topo">
     <div>
-      <h1>Bibliotecas</h1>
-      <p class="sub">Pastas que o app lê. Ele só <b>lê</b>: nada nos seus HDs é alterado, movido ou apagado (a não ser que você use “Excluir para sempre” na Lixeira).</p>
+      <div style="display:flex;align-items:center;gap:8px"><button class="icone" title="Voltar para Ferramentas" onclick={() => ir("ferramentas")}><Icone nome="voltar" /></button><h1 style="margin:0">Meus HDs</h1></div>
+      <p class="sub" style="margin-top:8px">O app só <b>lê</b> os seus HDs. Cada um entra e sai do álbum sem mexer nos outros.</p>
     </div>
     <button class="btn" onclick={() => abrirSeletor("")}>+ Adicionar pasta</button>
   </div>
@@ -169,33 +231,32 @@
     {/if}
   </div>
 
-  <h2>Pastas</h2>
-  <div class="cartoes">
-    {#if !bibs.length}<div class="vazio">Nenhuma pasta ainda. Clique em “+ Adicionar pasta”.</div>{/if}
-    {#each bibs as b (b.id)}
-      {@const a = b.arquivos || {}}
-      <div class="cartao">
-        <h3>{b.nome} <span class="etiq {b.conectada ? 'ok' : 'off'}">{b.conectada ? "conectada" : "HD desconectado"}</span></h3>
-        <div class="meta">{local(b)}</div>
-        <div class="meta" style="margin-top:8px">{a.ok || 0} lidos · {a.pendente || 0} aguardando ·
-          <span class:erro={a.erro}>{a.erro || 0} com erro</span> · {a.ausente || 0} sumidos</div>
-        <div class="meta">
-          {#if b.ultima}Última varredura: {(b.ultima.concluida_em || b.ultima.iniciada_em || "").replace("T", " ")}
-            {#if b.ultima.mensagem}<br /><span style="color:var(--alerta)">{b.ultima.mensagem}</span>{/if}
-            {#if b.ultima.pastas_sem_acesso}<br /><span style="color:var(--alerta)">{b.ultima.pastas_sem_acesso} pasta(s) sem permissão de leitura
-              (comum em HD que veio de outro PC). Para liberar, rode o <b>liberar_pasta.bat</b> (pasta do app) com o caminho da pasta.</span>{/if}
-          {:else}Ainda não varrida{/if}
+  <div style="margin-top:22px">
+    {#if !unidades}<div class="meta">Procurando os HDs…</div>{/if}
+    {#each discos as u (u.serial)}
+      {@const usado = u.tamanho_total && u.livre != null ? 1 - u.livre / u.tamanho_total : null}
+      {@const dela = bibs.filter((b) => b.serial === u.serial)}
+      <div class="disco">
+        <div class="disco-topo">
+          <div class="anel-disco" title={usado != null ? "Espaço usado" : "HD desconectado"}>
+            <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" />{#if usado != null}<circle class="uso" class:cheio={usado > .9} cx="32" cy="32" r="28" stroke-dasharray="176" stroke-dashoffset={176 * (1 - usado)} />{/if}</svg>
+            {#if usado != null}{Math.round(usado * 100)}%{:else}<Icone nome="hd" tamanho={24} />{/if}
+          </div>
+          <div class="disco-info">
+            <h3>{nomeDe(u)} {#if !u.conectada}<span class="etiq off">desconectado</span>{/if}{#if u.disco_inteiro}<span class="etiq ok">disco inteiro no álbum</span>{/if}{#if u.e_destino_backup}<span class="etiq backup">backup · {numero(u.copias_backup)} cópias</span>{/if}</h3>
+            <div class="meta">{tipos[u.tipo] || "Unidade"}{u.sistema ? " · disco do Windows" : ""} · {u.livre != null ? `${tamanho(u.livre)} livres de ` : ""}{tamanho(u.tamanho_total)}{#if !u.conectada && u.ultima_letra} · visto por último como {u.ultima_letra}:{/if}</div>
+            {#if u.fotos}<div class="meta">{numero(u.fotos)} fotos e vídeos · {numero(u.so_aqui)} só existem neste disco</div>{/if}
+          </div>
+          <div class="acoes">
+            {#if u.conectada && !u.disco_inteiro}<button class="btn" class:sec={u.bibliotecas} onclick={() => discoInteiro(u)}>{u.bibliotecas ? "Usar o disco inteiro" : "Adicionar o disco inteiro"}</button>{/if}
+            {#if u.conectada && !u.bibliotecas}<button class="btn sec" onclick={() => abrirSeletor(u.raiz || "")}>Escolher pastas</button>{/if}
+            {#if u.bibliotecas}<button class="btn sec perigo" onclick={() => tirarDoAlbum(u)}>Tirar do álbum</button>{/if}
+          </div>
         </div>
-        {#if (b.pastas_excluidas || []).length || b.ignorar_videos_min}
-          <div class="meta">{#if b.pastas_excluidas.length}{b.pastas_excluidas.length} pasta(s) fora do app{/if}{#if b.pastas_excluidas.length && b.ignorar_videos_min} · {/if}{#if b.ignorar_videos_min}ignora vídeos com mais de {b.ignorar_videos_min} min{/if}</div>
-        {/if}
-        <div class="acoes">
-          <button class="btn sec" onclick={() => varrer(b)}>Procurar de novo</button>
-          <button class="btn sec" onclick={() => abrirOpcoes(b)}><Icone nome="opcoes" tamanho={18} />Opções</button>
-          <button class="btn perigo" onclick={() => remover(b)}>Remover do app</button>
-        </div>
+        {#if dela.length}<div class="pastas-disco">{#each dela as b (b.id)}{@render pasta(b)}{/each}</div>{/if}
       </div>
     {/each}
+    {#if soltas.length}<div class="disco">{#each soltas as b (b.id)}{@render pasta(b)}{/each}</div>{/if}
   </div>
 
   {#if programas.pastas.length}
@@ -226,6 +287,7 @@
     </div>
   {/if}
 
+  <details class="detalhes-hds"><summary>Detalhes: números da leitura, últimos arquivos e problemas</summary>
   {#if resumo}
     <h2>Resumo</h2>
     <div class="numeros">
@@ -274,6 +336,13 @@
       {/each}
     </tbody>
   </table></div>
+  {#if saude}
+    <h2>Sistema</h2>
+    <div class="meta">Banco de dados: versão {saude.versao_banco} · ExifTool: {saude.exiftool || "não encontrado"} · FFmpeg: {saude.ffmpeg || "não encontrado"}<br />
+      Pasta de dados do app: {saude.pasta_dados}<br />Pasta de miniaturas: {saude.pasta_miniaturas}<br />
+      {#each unidades || [] as u}{nomeDe(u)}: número de série {u.serial}<br />{/each}</div>
+  {/if}
+  </details>
 </div>
 
 {#if opcoes}

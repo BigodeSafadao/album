@@ -54,12 +54,12 @@ button { font-family: inherit; }
 
 /* ---------------- estrutura ---------------- */
 .layout { display: grid; grid-template-columns: 256px 1fr; height: calc(100vh - 64px); }
-nav { padding: 4px 12px 12px 0; overflow: auto; }
+nav { padding: 4px 12px 12px 0; overflow: auto; position: relative; }
 nav a { display: flex; align-items: center; gap: 16px; height: 44px; padding: 0 20px 0 24px; border-radius: 0 22px 22px 0;
   color: var(--texto); text-decoration: none; font-size: 14px; }
 nav a:hover { background: var(--hover); }
 nav a .ic { width: 22px; text-align: center; font-size: 17px; color: var(--suave); }
-nav a.ativo { background: var(--destaque-fundo); color: var(--destaque); font-weight: 600; }
+nav a.ativo, nav .mais-nav.ativo { color: var(--destaque); font-weight: 600; }
 nav a.ativo .ic { color: var(--destaque); }
 nav a.breve { color: var(--fraco); pointer-events: none; }
 nav a.breve .etapa { margin-left: auto; font-size: 11px; }
@@ -1099,3 +1099,60 @@ body:has(.modal-fundo) .aviso-dia:not(.aviso-atualizacao) { display: none; }   /
   box-shadow: 0 4px 18px rgba(0,0,0,.45); animation: entra-balao .35s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
 .balao-apr::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 @keyframes entra-balao { from { opacity: 0; transform: translate(-50%, 8px) scale(.94); } }
+
+/* ---------------- v0.17.0: menu enxuto, troca de telas e voo da foto ---------------- */
+nav a, .mais-nav { position: relative; z-index: 1; }
+nav a.ativo:hover, .mais-nav.ativo:hover { background: transparent; }
+.marca-nav { position: absolute; z-index: 0; left: 0; right: 12px; top: 0; height: 44px; border-radius: 0 22px 22px 0; background: var(--destaque-fundo); transition: transform .32s cubic-bezier(.22,.8,.24,1); }
+.mais-nav { display: flex; align-items: center; gap: 16px; width: 100%; height: 44px; padding: 0 20px 0 24px; border: 0; border-radius: 0 22px 22px 0; background: transparent; color: var(--texto); font-size: 14px; cursor: pointer; text-align: left; }
+.mais-nav:hover { background: var(--hover); }
+.mais-nav .ic { width: 22px; color: var(--suave); display: inline-flex; }
+.seta-mais { margin-left: auto; color: var(--suave); display: inline-flex; transition: transform .25s; }
+.seta-mais.aberta { transform: rotate(90deg); }
+.grupo-mais { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s cubic-bezier(.22,.8,.24,1); }
+.grupo-mais.aberto { grid-template-rows: 1fr; }
+.grupo-mais > div { overflow: hidden; min-height: 0; }
+.grupo-mais a { padding-left: 38px; }
+
+main > .tela { animation: tela-lado .26s cubic-bezier(.22,.8,.24,1); }
+main[data-sentido="frente"] > .tela { animation-name: tela-frente; }
+main[data-sentido="volta"] > .tela { animation-name: tela-volta; }
+@keyframes tela-lado { from { opacity: 0; translate: 0 10px; } }
+@keyframes tela-frente { from { opacity: 0; translate: 32px 0; } }
+@keyframes tela-volta { from { opacity: 0; translate: -32px 0; } }
+
+.visor { animation: visor-fundo .28s ease-out; }
+@keyframes visor-fundo { from { background-color: transparent; } }
+.visor.abrindo .area, .visor.abrindo .barra, .visor.abrindo .seta { opacity: 0; }
+.voo { position: fixed; z-index: 32; transform-origin: 0 0; pointer-events: none; will-change: transform, clip-path; object-fit: cover; }
+.veu-voo { position: fixed; inset: 0; z-index: 31; background: #000; pointer-events: none; }
+[data-animacao="menos"] main > .tela, [data-animacao="menos"] .visor { animation: none; }
+[data-animacao="menos"] :is(.marca-nav, .grupo-mais, .seta-mais, .ferramenta, .t) { transition: none; }
+@media (prefers-reduced-motion: reduce) { main > .tela, .visor { animation: none; } .marca-nav, .grupo-mais, .seta-mais { transition: none; } }
+
+.grupo-f { margin: 30px 0 0; }
+.grupo-f h2 { margin: 0 0 12px; font-size: 16px; font-weight: 500; }
+.atalhos-albuns { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; }
+.atalhos-albuns a { display: flex; align-items: center; gap: 12px; min-width: 190px; padding: 14px 18px; border-radius: 14px; background: var(--painel); border: 1px solid var(--borda); color: var(--texto); text-decoration: none; transition: background .15s, transform .15s; }
+.atalhos-albuns a:hover { background: var(--hover); transform: translateY(-2px); }
+.atalhos-albuns .ic-svg { color: var(--destaque); }
+.disco { background: var(--painel); border: 1px solid var(--borda); border-radius: 18px; padding: 20px 22px; margin-bottom: 14px; }
+.disco-topo { display: flex; align-items: center; gap: 18px; }
+.disco-topo h3 { margin: 0 0 4px; font-size: 17px; font-weight: 500; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.disco-info { flex: 1; min-width: 0; }
+.disco .acoes { margin: 0; justify-content: flex-end; }
+.anel-disco { position: relative; width: 64px; height: 64px; flex: none; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.anel-disco svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.anel-disco circle { fill: none; stroke-width: 6; stroke: var(--painel2); }
+.anel-disco .uso { stroke: var(--destaque); stroke-linecap: round; animation: encher-anel .9s cubic-bezier(.22,.8,.24,1); }
+.anel-disco .uso.cheio { stroke: var(--alerta); }
+@keyframes encher-anel { from { stroke-dashoffset: 176; } }
+.pastas-disco { margin-top: 16px; border-top: 1px solid var(--borda); }
+.pasta-disco { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--borda); }
+.pasta-disco:last-child { border-bottom: 0; padding-bottom: 0; }
+.pasta-disco > .ic-svg { color: var(--suave); flex: none; }
+.pasta-disco > div:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.detalhes-hds { margin-top: 24px; }
+.detalhes-hds summary { cursor: pointer; padding: 12px 0; color: var(--suave); font-size: 14px; }
+.detalhes-hds summary:hover { color: var(--texto); }
+@media (max-width: 900px) { .disco-topo, .pasta-disco { flex-wrap: wrap; } .disco .acoes { justify-content: flex-start; } }

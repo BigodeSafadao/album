@@ -26,7 +26,7 @@
     const rel = dados.caminho.slice(b.base ? b.base.length + 1 : 0);
     app.dialogo = {
       tipo: "confirmar", titulo: `Não mostrar a pasta "${rel.split("/").pop()}" no app?`, botao: "Não mostrar",
-      texto: `As fotos e vídeos de “${rel}” saem do app (o que você organizou fica guardado).\n\nNADA é apagado do HD. Para desfazer: Bibliotecas → ${b.nome} → Opções.`,
+      texto: `As fotos e vídeos de “${rel}” saem do app (o que você organizou fica guardado).\n\nNADA é apagado do HD. Para desfazer: Meus HDs → ${b.nome} → Opções.`,
       aoConfirmar: async () => {
         const bibs = await api("/api/bibliotecas");
         const atual = bibs.find((x) => x.id === b.id);
@@ -41,7 +41,7 @@
 
 {#if dados}
   <div class="cab-pagina">
-    {#if bib}<button class="icone" title="Voltar" onclick={() => history.back()}><Icone nome="voltar" /></button>{/if}
+    <button class="icone" title="Voltar" onclick={() => (bib ? history.back() : ir("albuns"))}><Icone nome="voltar" /></button>
     <div class="trilha">
       <a href="#/pastas">Pastas</a>
       {#each dados.trilha as t, i}
@@ -63,7 +63,7 @@
   {:else}
     <div class="tela-pagina" style="position:absolute;inset:64px 0 0 0;padding-top:8px">
       {#if !bib && !dados.pastas.length}
-        <div class="vazio-linha"><h2>Nenhuma pasta ainda</h2><p>Adicione as pastas com suas fotos em <a href="#/bibliotecas">Bibliotecas</a>.</p></div>
+        <div class="vazio-linha"><h2>Nenhuma pasta ainda</h2><p>Adicione as pastas com suas fotos em <a href="#/bibliotecas">Meus HDs</a>.</p></div>
       {/if}
       <div class="grade-albuns pastas">
         {#if bib && dados.total}

@@ -4,7 +4,9 @@
   import Icone from "../componentes/Icone.svelte";
   import { apagar, api, patch, post } from "../lib/api.js";
   import { avisar, ir } from "../lib/estado.svelte.js";
-  import { numero } from "../lib/util.js";
+  import { numero, Prefs } from "../lib/util.js";
+  import { aplicarAnimacao } from "../lib/voo.js";
+  let menos = $state(Prefs.ler("animacao.menos", false));
 
   let s = $state(null), f = $state(0), timer, quadro, antes = 0, alvo = 0, total = 120, rodava = false;
   const t = $derived(s?.teste?.rodando ? s.teste : null);
@@ -86,6 +88,9 @@
     </div>
     <p class="meta agora"><i class="ponto {s.nivel}"></i><span>Agora: <b>{AGORA[s.nivel]}</b>, {s.motivo}. Outros programas usam {s.outros}% do processador.</span></p>
     {#if s.modo !== "forca"}<p class="meta" style="margin-top:0">Se um jogo ou outro programa precisar do PC, a IA para e volta sozinha depois. A varinha sempre tem prioridade.</p>{/if}
+
+    <label class="linha-ia" style="margin-top:14px"><input type="checkbox" bind:checked={menos} onchange={() => { Prefs.gravar("animacao.menos", menos); aplicarAnimacao(); }} />
+      <div>Menos animações nas telas</div></label>
 
     <div class="palco" class:rodando={!!t}>
       {#if t}

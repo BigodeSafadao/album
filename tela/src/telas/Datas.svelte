@@ -3,7 +3,7 @@
   import Grade from "../componentes/Grade.svelte";
   import Icone from "../componentes/Icone.svelte";
   import { api, miniatura, post } from "../lib/api.js";
-  import { app, avisar, dadosMudaram } from "../lib/estado.svelte.js";
+  import { app, avisar, dadosMudaram, ir } from "../lib/estado.svelte.js";
   import { numero } from "../lib/util.js";
 
   let total = $state(null);
@@ -38,6 +38,7 @@
 <svelte:window onkeydowncapture={fecharComEsc} />
 
 <div class="cab-pagina">
+  <button class="icone" title="Voltar para Ferramentas" onclick={() => ir("ferramentas")}><Icone nome="voltar" /></button>
   <h1>Datas para revisar</h1>
   {#if total != null}<span class="sub">{numero(total)} {total === 1 ? "item" : "itens"}</span>{/if}
   <span class="espaco"></span>

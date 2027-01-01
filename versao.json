@@ -1,8 +1,11 @@
 {
-  "versao": "0.16.2",
-  "tag": "v0.16.2",
+  "versao": "0.17.0",
+  "tag": "v0.17.0",
   "data": "2027-01-01",
   "notas": [
-    "Corrigido: a IA parava à toa logo depois de começar."
+    "Menu mais enxuto: Favoritos, Pastas e Marcadores ficam em Álbuns; Arquivo, Lixeira e Pasta trancada, em Mais.",
+    "Meus HDs (em Ferramentas) junta Bibliotecas e Unidades. Limpeza e cache também viraram uma tela só.",
+    "A foto cresce da miniatura até a tela cheia e volta para o lugar ao fechar. A troca de telas ficou suave.",
+    "Prefere sem movimento? Marque Menos animações em Ferramentas, Desempenho."
   ]
 }

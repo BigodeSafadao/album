@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 0.17.0 — menu enxuto e animações
+
+- **Menu**: de 17 para 7 itens e o grupo "Mais". Favoritos, Pastas e Marcadores ficam em Álbuns; Arquivo, Lixeira e Pasta trancada, em "Mais";
+  Revisar datas, Importar do celular e os HDs, em Ferramentas. A marca azul desliza até o item escolhido.
+- **Meus HDs**: junta Bibliotecas e Unidades. Cada disco mostra o espaço usado e as pastas dele; os números técnicos ficam em "Detalhes".
+- **Limpeza e cache** e **Cópias e quase iguais** viraram um cartão cada. Ferramentas em três grupos, com textos curtos.
+- **Animações**: a foto cresce a partir da miniatura e volta para ela ao fechar; passar de foto desliza; entrar e voltar de uma tela
+  desliza para lados opostos. "Menos animações" em Desempenho desliga tudo, e o app respeita a mesma opção do Windows.
+
 ## 0.16.2 — a IA não para à toa
 
 - Corrigido: ao abrir um modelo, o antivírus do Windows trabalha um pouco, e o app achava que era outro programa pedindo o PC.
