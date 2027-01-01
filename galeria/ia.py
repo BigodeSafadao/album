@@ -391,6 +391,7 @@ def _sessao(arquivo: Path, usar_placa: bool = True, fios: int | None = None):
     if "DmlExecutionProvider" in lista:
         opcoes.enable_mem_pattern = False             # exigido pelo DirectML
         opcoes.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    DESEMPENHO.abrindo_modelo(30)
     try:
         return ort.InferenceSession(str(arquivo), sess_options=opcoes, providers=lista)
     except Exception:  # noqa: BLE001
@@ -399,6 +400,8 @@ def _sessao(arquivo: Path, usar_placa: bool = True, fios: int | None = None):
         log.warning("A placa de vídeo não abriu o modelo %s; usando o processador.", arquivo.name)
         return ort.InferenceSession(str(arquivo), sess_options=ort.SessionOptions(),
                                     providers=["CPUExecutionProvider"])
+    finally:
+        DESEMPENHO.carencia_ate = time.time() + 6
 
 
 def nome_provedor(sessao) -> str:

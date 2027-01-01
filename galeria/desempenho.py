@@ -172,6 +172,7 @@ class Desempenho:
         self.outros = self.meu = 0.0
         self.ignorar_outros = lambda: False       # o FFmpeg do próprio app não conta como "outro programa"
         self.sem_uso = segundos_sem_uso
+        self.carencia_ate = 0.0                   # abrir um modelo faz o antivírus trabalhar: não é "outro programa"
         self.arquivo: Path | None = None
         self.resultado: dict | None = None
         self.teste: Teste | None = None
@@ -202,7 +203,8 @@ class Desempenho:
     def fios(self, nivel: str | None = None) -> int:
         """Núcleos para cada IA."""
         n, nivel = self.nucleos, nivel or self.nivel
-        melhor = min(n, int((self.resultado or {}).get("fios") or n))
+        # Medida feita com o PC ocupado pode sair baixa demais: nunca menos que a metade (os núcleos de verdade).
+        melhor = min(n, max(int((self.resultado or {}).get("fios") or n), n // 2))
         if nivel == "forca":
             return max(1, melhor // self.juntas())
         return max(1, min(melhor, n // 3 if nivel in ("leve", "pausa") else n // 2))
@@ -210,14 +212,14 @@ class Desempenho:
     def amostra(self, outros: float, meu: float = 0.0, agora: float | None = None) -> None:
         """Uma leitura nova (a cada 2 s). Média que segue rápido, para um pico de 1 s não parar tudo."""
         agora = time.time() if agora is None else agora
-        if self.ignorar_outros():
+        if self.ignorar_outros() or agora < self.carencia_ate:
             outros = min(outros, self.outros)
         self.outros += (outros - self.outros) * 0.4
         self.meu += (meu - self.meu) * 0.4
         if self.outros >= PESADO:
             self._folga_desde = None
             self._pesado_desde = self._pesado_desde or agora
-            if agora - self._pesado_desde >= 4:
+            if agora - self._pesado_desde >= 6:
                 self._pausado = True
         else:
             self._pesado_desde = None
@@ -228,6 +230,9 @@ class Desempenho:
                 if agora - self._folga_desde >= VOLTAR_DEPOIS:
                     self._pausado = False
         self.decidir()
+
+    def abrindo_modelo(self, segundos: float) -> None:
+        self.carencia_ate = max(self.carencia_ate, time.time() + segundos)
 
     def decidir(self) -> None:
         if self.modo == "forca":

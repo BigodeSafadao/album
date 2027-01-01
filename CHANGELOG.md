@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.16.2 — a IA não para à toa
+
+- Corrigido: ao abrir um modelo, o antivírus do Windows trabalha um pouco, e o app achava que era outro programa pedindo o PC.
+- Teste feito com o PC ocupado não deixa mais a IA com núcleos de menos.
+
 ## 0.16.1 — a varinha usa a placa de vídeo quando ela ganha
 
 - O teste confere se a placa de vídeo (também a integrada ao processador) devolve a mesma imagem e, se for mais rápida, a varinha passa a usá-la.

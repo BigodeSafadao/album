@@ -72,6 +72,16 @@ def test_ffmpeg_do_proprio_app_nao_conta(d):
     assert d.nivel == "leve"
 
 
+def test_antivirus_ao_abrir_modelo_nao_conta(d):
+    d.carencia_ate = 30
+    for t in range(0, 30, 2):
+        d.amostra(90, agora=t)
+    assert d.nivel == "leve"
+    for t in range(30, 50, 2):
+        d.amostra(90, agora=t)
+    assert d.nivel == "pausa"                              # continuou alto: era mesmo outro programa
+
+
 def test_juntas_so_na_forca_total(d):
     d.resultado = {"fios": 12, "juntas": 2, "bloco": 64}
     assert d.juntas() == 1

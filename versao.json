@@ -1,9 +1,8 @@
 {
-  "versao": "0.16.1",
-  "tag": "v0.16.1",
+  "versao": "0.16.2",
+  "tag": "v0.16.2",
   "data": "2027-01-01",
   "notas": [
-    "A varinha usa a placa de vídeo quando o teste de desempenho mostra que ela é mais rápida (vale para a integrada também).",
-    "A IA volta a trabalhar quando os outros programas usam pouco o PC."
+    "Corrigido: a IA parava à toa logo depois de começar."
   ]
 }
