@@ -26,7 +26,7 @@ from pathlib import Path
 
 from galeria import NOME_APP, NOMES_ANTIGOS, __version__
 from galeria.banco import BancoMaisNovoQueOApp
-from galeria.config import carregar_config, obter_pastas
+from galeria.config import carregar_config, obter_pastas, salvar_config
 
 
 class SemRuidoDeConexao(logging.Filter):
@@ -158,7 +158,8 @@ def mensagem(texto: str, erro: bool = True) -> None:
 
 def dependencias_mudaram() -> bool:
     """O app foi atualizado com bibliotecas novas? Então quem abre é o iniciar.bat (ele instala)."""
-    req, inst = RAIZ_PROJETO / "requirements.txt", RAIZ_PROJETO / ".venv" / "req-instalado.txt"
+    # (sys.prefix é a pasta .venv ou, no instalador completo, a pasta python que vem junto)
+    req, inst = RAIZ_PROJETO / "requirements.txt", Path(sys.prefix) / "req-instalado.txt"
     try:
         return req.read_bytes() != inst.read_bytes()
     except OSError:
@@ -238,10 +239,55 @@ def esperar_servidor(porta: int, limite: float = 20.0) -> bool:
     return False
 
 
-def vigiar_janela(app, servidor, log) -> None:
+def abrir_com_windows(ligar: bool) -> bool:
+    """Atalho na pasta Inicializar do Windows: o app liga só com o ícone perto do relógio, sem janela."""
+    if sys.platform != "win32":
+        return False
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    script = f"""
+$ErrorActionPreference = 'Stop'
+$l = Join-Path ([Environment]::GetFolderPath('Startup')) '{NOME_APP}.lnk'
+"""
+    if ligar:
+        script += f"""
+$a = (New-Object -ComObject WScript.Shell).CreateShortcut($l)
+$a.TargetPath = '{pythonw}'
+$a.Arguments = '-m galeria --segundo-plano'
+$a.WorkingDirectory = '{RAIZ_PROJETO}'
+$a.IconLocation = '{ICONE},0'
+$a.Save()
+"""
+    else:
+        script += "if (Test-Path -LiteralPath $l) { Remove-Item -LiteralPath $l }\n"
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+                           capture_output=True, timeout=60, creationflags=0x08000000)
+        return r.returncode == 0
+    except Exception:  # noqa: BLE001
+        logging.getLogger(NOME_APP).warning("Não consegui mudar o início com o Windows", exc_info=True)
+        return False
+
+
+def ligar_bandeja(app, url: str, pastas, encerrar):
+    """O ícone perto do relógio. None se não der (aí fechar a janela desliga o app, como antes)."""
+    if sys.platform != "win32":
+        return None
+    from galeria.bandeja import Bandeja, situacao_do_motor
+    motor = lambda: app.state.estado.motor  # noqa: E731
+    b = Bandeja(NOME_APP, ICONE, abrir=lambda: abrir_janela(url, pastas), sair=encerrar,
+                situacao=lambda: situacao_do_motor(motor()), pausado=lambda: motor().pausado.is_set(),
+                pausar=lambda sim: motor().pausar() if sim else motor().retomar())
+    return b if b.ligar() else None
+
+
+def vigiar_janela(app, servidor, log, pastas=None) -> None:
     """Sem janela preta, o motor desliga quando a janela do app é fechada: a tela mantém aberta a conexão
     "/api/vida"; sem nenhuma por 45 s seguidos (tempo para recarregar a página ou o PC voltar da suspensão:
     a contagem é em passos de 1 s, que param enquanto o PC dorme), o motor fecha direitinho."""
+    def em_segundo_plano() -> bool:
+        b = getattr(app.state, "bandeja", None)
+        return bool(b and b.viva and pastas is not None and carregar_config(pastas).get("segundo_plano", True) is not False)
+
     def laco():
         sem_janela = 0
         esperando = 0
@@ -255,6 +301,9 @@ def vigiar_janela(app, servidor, log) -> None:
                 continue
             if not vida["vista"]:
                 esperando += 1
+                if esperando >= 300 and em_segundo_plano():
+                    esperando = 0
+                    continue
                 if esperando >= 300:          # a janela nunca chegou a abrir (5 min): não fica rodando escondido
                     log.warning("A janela do app não abriu: fechando o motor.")
                     servidor.should_exit = True
@@ -262,6 +311,16 @@ def vigiar_janela(app, servidor, log) -> None:
             if vida.get("ocupado") and vida["ocupado"]():
                 continue                     # importando do celular, transmitindo...: espera terminar
             sem_janela += 1
+            if sem_janela == 4 and em_segundo_plano():
+                config = carregar_config(pastas)
+                if not config.get("avisou_segundo_plano"):       # só na primeira vez
+                    app.state.bandeja.avisar("Continuo aqui, perto do relógio, cuidando das suas fotos. Clique no ícone para "
+                                             "abrir; botão direito → Sair para fechar de verdade.")
+                    config["avisou_segundo_plano"] = True
+                    salvar_config(pastas, config)
+            if sem_janela >= 45 and em_segundo_plano():
+                sem_janela = 5                   # fica com o ícone; confere de novo daqui a pouco
+                continue
             if sem_janela >= 45:
                 log.info("Janela do app fechada: desligando o motor.")
                 servidor.should_exit = True
@@ -273,7 +332,10 @@ def main() -> int:
     parser.add_argument("--sem-janela", action="store_true", help="só liga o motor, sem abrir a janela")
     parser.add_argument("--reaberto", action="store_true",
                         help="reaberto pela atualização: a janela que já estava aberta recarrega sozinha")
+    parser.add_argument("--segundo-plano", action="store_true",
+                        help="liga sem abrir a janela, com o ícone perto do relógio (início com o Windows)")
     args = parser.parse_args()
+    discreto = args.sem_janela or args.segundo_plano
 
     if SEM_CONSOLE and dependencias_mudaram():
         # Versão nova com bibliotecas novas: o iniciar.bat instala e abre o app.
@@ -292,7 +354,7 @@ def main() -> int:
         esperar_porta_livre(preferida)
     if app_ja_aberto(preferida):
         log.info("O app já está aberto: só abrindo a janela.")
-        if not args.sem_janela:
+        if not discreto:
             abrir_janela(f"http://127.0.0.1:{preferida}/", pastas)
         return 0
     porta = porta_livre(preferida)
@@ -300,7 +362,7 @@ def main() -> int:
 
     # A tela de carregamento aparece já, enquanto o motor pesado (IA, banco...) carrega.
     tela = None
-    if not args.sem_janela:
+    if not discreto:
         try:
             from galeria.carregando import TelaDeCarregamento
             tela = TelaDeCarregamento(porta, __version__)
@@ -335,7 +397,7 @@ def main() -> int:
 
     if tela:
         tela.fechar()                       # solta a porta: o motor de verdade assume e a tela abre o app
-    elif not args.sem_janela and not args.reaberto:
+    elif not discreto and not args.reaberto:
         def abrir_quando_pronto():
             if esperar_servidor(porta):
                 abrir_janela(url, pastas)
@@ -350,9 +412,16 @@ def main() -> int:
         app.state.saindo = True                        # a conexão /api/vida solta na hora
         servidor.should_exit = True
     app.state.encerrar = encerrar
+    app.state.abrir_com_windows = abrir_com_windows
     if not args.sem_janela:
-        vigiar_janela(app, servidor, log)
+        def icone_quando_pronto():
+            if esperar_servidor(porta, 120):
+                app.state.bandeja = ligar_bandeja(app, url, pastas, encerrar)
+        threading.Thread(target=icone_quando_pronto, name="bandeja-ligar", daemon=True).start()
+        vigiar_janela(app, servidor, log, pastas)
     servidor.run()
+    if getattr(app.state, "bandeja", None):
+        app.state.bandeja.desligar()
     return 0
 
 

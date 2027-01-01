@@ -1,11 +1,11 @@
 {
-  "versao": "0.12.0",
-  "tag": "v0.12.0",
+  "versao": "0.13.0",
+  "tag": "v0.13.0",
   "data": "2026-12-31",
   "notas": [
-    "A IA agora olha cada foto também por partes: a busca e os seus itens acham objetos pequenos.",
-    "Procura de perto os rostos pequenos, de lado ou meio tapados que passaram.",
-    "O texto é lido primeiro nos prints e documentos.",
-    "O que você ensina em Pessoas vale na hora, sem esperar a fila. Nada do que já foi lido é refeito."
+    "Fechar no × deixa o app rodando, com o ícone perto do relógio.",
+    "IA reforçada: um modelo bem maior ajuda na busca e nos itens (baixa sozinho, ~4,6 GB).",
+    "A IA monta coleções e junta pessoas repetidas sozinha quando tem certeza, com diário e Desfazer.",
+    "Aba nova em Cópias: fotos quase iguais (original e WhatsApp)."
   ]
 }

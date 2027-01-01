@@ -359,10 +359,50 @@ def _vetores(linhas) -> np.ndarray:
     return np.frombuffer(b"".join(r["vetor"] for r in linhas), dtype=np.float16).reshape(len(linhas), -1).astype(np.float32)
 
 
-def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
+def limiar_aprendido(con) -> float:
+    """O quanto um rosto precisa parecer para entrar sozinho, aprendido com as suas respostas.
+    Olha só os casos difíceis que você respondeu (semelhança de 0,35 a 0,60) e escolhe o menor corte em que pelo menos
+    97% deles eram mesmo a pessoa. Com menos de 20 respostas assim, fica o padrão."""
+    donos: dict[int, tuple[list, list]] = {}
+    for r in con.execute("SELECT id, pessoa_id, vetor FROM rostos WHERE pessoa_id IS NOT NULL AND modelo != ?", (MANUAL,)):
+        d = donos.setdefault(r[1], ([], []))
+        d[0].append(r[0])
+        d[1].append(r[2])
+    respostas = [(r[0], r[1], r[2], True) for r in con.execute(
+        "SELECT id, pessoa_id, vetor FROM rostos WHERE manual = 1 AND pessoa_id IS NOT NULL AND modelo != ? ORDER BY id DESC LIMIT 3000",
+        (MANUAL,))]
+    respostas += [(r[0], r[1], r[2], False) for r in con.execute(
+        "SELECT r.id, n.pessoa_id, r.vetor FROM rostos_negados n JOIN rostos r ON r.id = n.rosto_id WHERE r.modelo != ?", (MANUAL,))]
+    matrizes = {p: (np.array(d[0]), np.frombuffer(b"".join(d[1]), dtype=np.float16).reshape(len(d[0]), -1).astype(np.float32))
+                for p, d in donos.items()}
+    notas, certas = [], []
+    for rid, pid, vetor, sim in respostas:
+        if pid not in matrizes:
+            continue
+        ids, m = matrizes[pid]
+        s = m @ np.frombuffer(vetor, dtype=np.float16).astype(np.float32)
+        s[ids == rid] = -1
+        nota = float(s.max())
+        if 0.35 <= nota <= 0.60:
+            notas.append(nota)
+            certas.append(sim)
+    if len(notas) < 20:
+        return LIMIAR
+    notas, certas = np.array(notas), np.array(certas)
+    for corte in np.arange(0.38, 0.601, 0.01):
+        acima = notas >= corte
+        if acima.sum() >= 10 and certas[acima].mean() >= 0.97:
+            return round(float(corte), 2)
+    return max(LIMIAR, 0.55) if not certas.all() else LIMIAR
+
+
+def agrupar(con, limiar: float | None = None, minimo: int = MINIMO_ROSTOS) -> dict:
     """Põe cada rosto sem pessoa na pessoa mais parecida, ou cria pessoas novas com os que sobram.
     Rostos que você corrigiu (manual = 1) nunca mudam de pessoa."""
     resumo = {"atribuidos": 0, "pessoas_novas": 0}
+    if limiar is None:
+        limiar = limiar_aprendido(con)
+    limiar_grupo = max(limiar, LIMIAR)       # para criar pessoa NOVA, nunca menos que o padrão
     conhecidos = con.execute("SELECT id, pessoa_id, vetor FROM rostos WHERE pessoa_id IS NOT NULL AND modelo != ?",
                              (MANUAL,)).fetchall()
     livres = con.execute("SELECT id, vetor FROM rostos WHERE pessoa_id IS NULL AND manual = 0").fetchall()
@@ -390,7 +430,7 @@ def agrupar(con, limiar: float = LIMIAR, minimo: int = MINIMO_ROSTOS) -> dict:
         vizinhos: list[np.ndarray] = []
         for ini in range(0, len(resto), 1024):
             notas = vl[resto[ini:ini + 1024]] @ vl[resto].T
-            vizinhos += [np.nonzero(linha >= limiar)[0] for linha in notas]
+            vizinhos += [np.nonzero(linha >= limiar_grupo)[0] for linha in notas]
         nucleo = np.array([len(v) >= minimo for v in vizinhos])     # inclui ele mesmo
         grupo = np.full(len(resto), -1, dtype=np.int64)
         for semente in np.argsort([-len(v) for v in vizinhos]):
@@ -573,7 +613,7 @@ def pares_parecidos(con, limite: int = 200) -> list[dict]:
             k = min(5, len(s))
             topo = float(np.partition(s, -k)[-k:].mean())
             if c[i, j] >= PAR_CENTRO or topo >= PAR_ROSTOS:
-                saida.append({"a": a, "b": b, "nota": max(float(c[i, j]), topo)})
+                saida.append({"a": a, "b": b, "nota": max(float(c[i, j]), topo), "certeza": 0.0 if juntas else min(float(c[i, j]), topo)})
     saida.sort(key=lambda x: -x["nota"])
     return saida[:limite]
 
@@ -586,12 +626,56 @@ def responder_par(con, a: int, b: int, talvez: bool | None) -> None:
         con.execute("INSERT INTO pessoas_diferentes (a, b, talvez) VALUES (?, ?, ?)", (a, b, int(talvez)))
 
 
-def juntar(con, destino: int, outra: int) -> list[int]:
+CERTEZA_SOZINHA = 0.52     # as "médias" E os rostos mais parecidos acima disso, e nunca vistas na mesma foto
+
+
+def juntar_sozinha(con) -> list[dict]:
+    """Junta as repetidas de que a IA tem certeza e anota no diário (dá para desfazer). As outras continuam em
+    "São a mesma?"."""
+    import json
+    feitas = []
+    for _ in range(50):
+        par = next((p for p in pares_parecidos(con) if p["certeza"] >= CERTEZA_SOZINHA), None)
+        if par is None:
+            break
+        info = {r[0]: (r[1], r[2]) for r in con.execute(
+            "SELECT p.id, p.nome, COUNT(r.id) FROM pessoas p LEFT JOIN rostos r ON r.pessoa_id = p.id WHERE p.id IN (?, ?) GROUP BY p.id",
+            (par["a"], par["b"]))}
+        fica, sai = sorted((par["a"], par["b"]), key=lambda p: (info[p][0] is None, -info[p][1]))
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            vieram = juntar(con, fica, sai, por_voce=False)
+            con.execute("INSERT INTO ia_acoes (tipo, pessoa_id, dados) VALUES ('juntou', ?, ?)",
+                        (fica, json.dumps({"rostos": vieram, "nome": info[sai][0], "certeza": round(par["certeza"], 2)})))
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        feitas.append({"fica": fica, "saiu": sai})
+    return feitas
+
+
+def desfazer_acao(con, acao_id: int) -> int | None:
+    """Separa o que a IA juntou sozinha e guarda que não são a mesma. Devolve a pessoa que voltou."""
+    import json
+    a = con.execute("SELECT * FROM ia_acoes WHERE id = ? AND desfeita = 0", (acao_id,)).fetchone()
+    if a is None:
+        return None
+    d = json.loads(a["dados"])
+    nova = separar(con, a["pessoa_id"], d["rostos"], d.get("nome"))
+    con.execute("UPDATE ia_acoes SET desfeita = 1 WHERE id = ?", (acao_id,))
+    if nova:
+        responder_par(con, a["pessoa_id"], nova, False)
+    return nova
+
+
+def juntar(con, destino: int, outra: int, por_voce: bool = True) -> list[int]:
     """A outra vem para o destino e some. Devolve os rostos que vieram (para poder separar de novo)."""
     con.execute("UPDATE pessoas SET nome = COALESCE(nome, (SELECT nome FROM pessoas WHERE id = ?)) WHERE id = ?", (outra, destino))
     ids = [r[0] for r in con.execute("SELECT id FROM rostos WHERE pessoa_id = ?", (outra,))]
+    con.execute("UPDATE ia_acoes SET pessoa_id = ? WHERE pessoa_id = ?", (destino, outra))
     # Junção feita por você: esses rostos passam a ser "certos" e o agrupamento não os tira mais daí.
-    con.execute("UPDATE rostos SET pessoa_id = ?, manual = 1 WHERE pessoa_id = ?", (destino, outra))
+    con.execute("UPDATE rostos SET pessoa_id = ?, manual = MAX(manual, ?) WHERE pessoa_id = ?", (destino, int(por_voce), outra))
     # O que você já ensinou sobre a outra continua valendo.
     con.execute("INSERT OR IGNORE INTO rostos_negados (rosto_id, pessoa_id) SELECT rosto_id, ? FROM rostos_negados WHERE pessoa_id = ?",
                 (destino, outra))
@@ -611,7 +695,8 @@ def separar(con, pessoa_id: int, rostos: list[int], nome: str | None = None) -> 
     nova = con.execute("INSERT INTO pessoas (nome) VALUES (?)", (nome,)).lastrowid
     n = 0
     for r in rostos:
-        n += con.execute("UPDATE rostos SET pessoa_id = ?, manual = 0 WHERE id = ? AND pessoa_id = ?",
+        # (manual = 1: o agrupamento não devolve esses rostos para a pessoa de onde você acabou de tirar)
+        n += con.execute("UPDATE rostos SET pessoa_id = ?, manual = 1 WHERE id = ? AND pessoa_id = ?",
                          (nova, r, pessoa_id)).rowcount
     limpar_pessoas_vazias(con)
     return nova if n else None

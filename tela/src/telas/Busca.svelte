@@ -28,6 +28,20 @@
     api("/api/ia").then((r) => (status = r)).catch(() => {});
   }
   $effect(() => { app.versaoDados; carregar(); });
+  // A primeira resposta vem do modelo rápido; o grande abre atrás e a lista melhora sozinha.
+  let refinos = $state(0), tentativas = 0, relogio;
+  $effect(() => {
+    if (!resumo || !resumo.refinando || tentativas > 40) return;
+    relogio = setTimeout(async () => {
+      tentativas++;
+      try {
+        const r = await api(`/api/busca?q=${encodeURIComponent(q)}`, { signal: largar.signal });
+        resumo = r;
+        if (!r.refinando) refinos++;
+      } catch (e) {}
+    }, 1500);
+    return () => clearTimeout(relogio);
+  });
   // Enquanto a IA ainda lê as fotos, os resultados vão melhorando sozinhos.
   $effect(() => { const n = Math.floor(app.novidades / 10); if (n && status && status.fotos.feitas < status.fotos.total) carregar(); });
 
@@ -47,6 +61,7 @@
     <img class="foto-origem" src={miniatura(parecidasDe, "p")} alt="" />
   {/if}
   <h1>{titulo}</h1>
+  {#if resumo && resumo.refinando}<span class="giro pequeno" title="A IA reforçada está conferindo: a lista vai melhorar"></span>{/if}
   {#if resumo}<span class="sub">{numero(resumo.total)} {resumo.total === 1 ? "resultado" : "resultados"}{resumo.no_texto ? ` · ${numero(resumo.no_texto)} com “${q}” escrito na foto (primeiro)` : ""}{lendo ? ` · a IA ainda está lendo as fotos (${numero(status.fotos.feitas)} de ${numero(status.fotos.total)}): os resultados vão melhorando` : ""}</span>{/if}
   <span class="espaco"></span>
   {#if resumo && resumo.total}
@@ -96,7 +111,7 @@
 {:else if resumo && resumo.sem_ia}
   <p class="meta" style="position:absolute;top:150px;left:20px">{resumo.sem_ia} — sem ela, só o nome das pessoas é procurado.</p>
 {:else if resumo}
-  {#key fonte + ordemGrade}
+  {#key fonte + ordemGrade + refinos}
     <Grade {fonte} ordem={ordemGrade} topo={temChips ? 136 : 64} ativa={!app.escolhendo}
            tituloGrupo={parecidasDe ? "Mais parecidas primeiro" : `Mais parecidas com “${q}” primeiro`}
            rotuloGrupo={`${numero(resumo.total)} ${resumo.total === 1 ? "resultado" : "resultados"}`}

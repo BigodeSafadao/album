@@ -95,6 +95,10 @@ CONFIG_PADRAO: dict = {
     "pasta_modelos": "",
     "ia_placa": True,
     "ia_rostos": True,        # Etapa 7.2: achar os rostos e juntar por pessoa
+    "ia_reforco": None,       # v0.13.0: modelo grande da busca (None = liga sozinho em PC com 14 GB de memória ou mais)
+    "ia_sozinha": True,       # v0.13.0: a IA junta sozinha as pessoas repetidas de que tem certeza (e anota)
+    "segundo_plano": True,    # v0.13.0: fechar a janela deixa o app rodando, com o ícone perto do relógio
+    "abrir_com_windows": False,
     "ia_texto": True,         # Etapa 7.3: ler o texto dentro das fotos (prints, documentos)
 }
 

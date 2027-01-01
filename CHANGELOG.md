@@ -1,5 +1,19 @@
 # Histórico de versões
 
+## 0.13.0 — IA reforçada, fotos quase iguais, segundo plano e instalador completo
+
+- **IA reforçada**: um segundo modelo, bem maior (SigLIP 2 SO400M, licença Apache 2.0), lê as fotos depois do primeiro, e as
+  notas dos dois são somadas na busca e nos itens. Baixa sozinho (~4,6 GB) em PC com 14 GB de memória ou mais. A busca
+  responde na hora com o modelo rápido e melhora a lista quando o grande abre. O que já foi lido continua valendo.
+- **A IA age sozinha quando tem certeza**: junta pessoas repetidas sem perguntar e anota num diário, com **Desfazer**.
+  Também ajusta o quanto um rosto precisa parecer conforme as suas respostas.
+- **Coleções da IA** em Explorar (Motos, Praia, Aniversários...), montadas sozinhas.
+- **Fotos quase iguais**: aba nova em Cópias, com a mesma foto em tamanhos diferentes (original e WhatsApp). A melhor fica; as
+  outras vão para a lixeira do app, e favoritos, álbuns e marcadores passam para a que fica.
+- **Segundo plano**: fechar a janela deixa o app trabalhando, com o ícone perto do relógio (abrir, pausar, sair). Dá para
+  ligar junto com o Windows em Ferramentas → Segundo plano.
+- **Instalador completo**: um arquivo só, com o Python e as bibliotecas dentro. Não precisa instalar mais nada.
+
 ## 0.12.0 — a IA olha os detalhes
 
 - **Detalhes**: além da foto inteira, a IA olha cada foto em 5 partes ampliadas. A busca e os seus itens passam a achar

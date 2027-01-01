@@ -166,6 +166,16 @@ def notas_da_busca(con, ids: np.ndarray, notas: np.ndarray, vetor: np.ndarray) -
     return saida
 
 
+def somar_reforco(ids: np.ndarray, notas: np.ndarray, ids2: np.ndarray, notas2: np.ndarray) -> np.ndarray:
+    """Média das notas dos dois modelos, na régua do primeiro (o corte da busca foi calibrado nela)."""
+    a, b = posicoes(ids, ids2)
+    if len(a) < MINIMO:
+        return notas
+    saida = notas.copy()
+    saida[a] = (notas[a] + na_mesma_regua(notas2[b], notas[a])) / 2
+    return saida
+
+
 # ============================================================================ quem olhar primeiro
 
 def prever(con, rotulos: dict[int, bool], candidatos: list[int]) -> dict[int, float] | None:

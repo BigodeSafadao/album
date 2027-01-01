@@ -10,6 +10,7 @@
   import { criarLista } from "../lib/lista.js";
   import { duracao, numero } from "../lib/util.js";
 
+  let colecoes = $state([]);
   let pares = $state(0), conferindo = $state(false);
   let status = $state(null), pessoas = $state([]), itens = $state([]);
   const carregarPessoas = () => comPrevia("/api/pessoas", (r) => (pessoas = r.pessoas.slice(0, 40)), api).catch(() => {});
@@ -18,6 +19,7 @@
     api("/api/ia").then((r) => (status = r)).catch(() => {});
     carregarPessoas();
     api("/api/pessoas/parecidas?n=0").then((r) => (pares = r.total + r.talvez)).catch(() => {});
+    comPrevia("/api/colecoes", (r) => (colecoes = r.colecoes), api).catch(() => {});
     api("/api/itens").then((r) => (itens = r.itens)).catch(() => {});
   });
 
@@ -89,6 +91,17 @@
     {:else}
       <p class="meta">Ensine o app a achar as suas coisas: selecione de 5 a 10 fotos da sua moto, por exemplo, e clique em
         <Icone nome="ia" tamanho={16} /> <b>Ensinar item</b>. Ele procura as outras, e você responde “é” ou “não é”.</p>
+    {/if}
+    {#if colecoes.length}
+      <h2>Coleções da IA <span class="meta">montadas sozinhas, com o que aparece nas fotos</span></h2>
+      <div class="grade-itens">
+        {#each colecoes as c (c.nome)}
+          <a class="cartao-item" href="#/colecao/{encodeURIComponent(c.nome)}">
+            <span class="capa-item"><img src={miniatura(c.capa)} alt="" loading="lazy" /></span>
+            <b>{c.nome}</b><small>{c.fotos >= 300 ? "300 ou mais" : numero(c.fotos)} fotos</small>
+          </a>
+        {/each}
+      </div>
     {/if}
     <h2>Procurar</h2>
     {#if status.fotos.feitas + status.fotos.erros < status.fotos.total}

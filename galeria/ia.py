@@ -40,6 +40,19 @@ CLIP = {
                  "textual/tokenizer.json", "textual/tokenizer_config.json", "textual/special_tokens_map.json"],
     "bytes": 1_535_000_000,   # aproximado, só para mostrar antes de baixar
 }
+# v0.13.0 — "IA reforçada": o SigLIP 2 grande (Google, licença Apache 2.0; 428 milhões de parâmetros só na parte que vê,
+# contra 93 do de cima) e foto de 384 px. Roda DEPOIS do outro e as notas dos dois são somadas. Em português, acerto da
+# busca medido pelo Immich: 81,7% contra 77,5%. ~4,6 GB no disco e ~10x mais demorado por foto.
+CLIP2 = {
+    "nome": "ViT-SO400M-16-SigLIP2-384__webli",
+    "repo": "immich-app/ViT-SO400M-16-SigLIP2-384__webli",
+    "arquivos": ["config.json", "visual/model.onnx", "visual/preprocess_cfg.json", "textual/model.onnx",
+                 "textual/text.token_embedding.weight", "textual/tokenizer.json", "textual/tokenizer_config.json",
+                 "textual/special_tokens_map.json"],
+    "pasta_toda": "textual/",          # os pesos da parte de texto vêm em centenas de arquivos soltos
+    "tabela": "ia_vetores2",
+    "bytes": 4_600_000_000,
+}
 # Etapa 7.2 — rostos: o mesmo par do Immich (InsightFace "buffalo_l"): SCRFD acha os rostos, ArcFace os compara.
 ROSTOS = {
     "nome": "buffalo_l",
@@ -71,6 +84,33 @@ def texto_ligado(config: dict) -> bool:
 
 def texto_pronto(config: dict) -> bool:
     return modelo_pronto(config, TEXTO_DET) and modelo_pronto(config, TEXTO_REC)
+
+
+def memoria_gb() -> float:
+    """Memória do PC (0 se não der para saber)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class Estado(ctypes.Structure):
+                _fields_ = [("tamanho", ctypes.c_ulong), ("uso", ctypes.c_ulong)] + [
+                    (n, ctypes.c_ulonglong) for n in ("total", "livre", "tp", "lp", "tv", "lv", "le")]
+            e = Estado()
+            e.tamanho = ctypes.sizeof(Estado)
+            return e.total / 1e9 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(e)) else 0.0
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def reforco_ligado(config: dict) -> bool:
+    """Sem você escolher: liga sozinha em PC com 14 GB de memória ou mais (o modelo grande ocupa ~4 GB ao buscar)."""
+    escolha = config.get("ia_reforco")
+    return bool(escolha) if escolha is not None else memoria_gb() >= 14
+
+
+def reforco_pronto(config: dict) -> bool:
+    return reforco_ligado(config) and modelo_pronto(config, CLIP2)
 
 
 def modelos_necessarios(config: dict) -> list[dict]:
@@ -115,6 +155,19 @@ SUGESTOES = ["praia", "festa de aniversário com bolo", "cachorro", "gato", "pô
              "cidade à noite"]
 
 
+# Coleções que a IA monta sozinha em Explorar: (nome, o que procurar). Só aparecem as que têm fotos de verdade.
+COLECOES = [
+    ("Praia", "praia"), ("Aniversários", "festa de aniversário com bolo"), ("Cachorros", "cachorro"), ("Gatos", "gato"),
+    ("Pôr do sol", "pôr do sol"), ("Comida", "prato de comida"), ("Natal", "árvore de natal"), ("Carros", "carro"),
+    ("Motos", "motocicleta"), ("Montanhas", "montanha"), ("Bebês", "bebê"), ("Selfies", "selfie"), ("Flores", "flores"),
+    ("Piscina", "piscina"), ("Cachoeira", "cachoeira"), ("Churrasco", "churrasco"), ("Academia", "academia"),
+    ("Shows", "show de música"), ("Casamentos", "casamento"), ("Formaturas", "formatura"), ("Crianças", "criança"),
+    ("Futebol", "futebol"), ("Restaurantes", "restaurante"), ("Igreja", "igreja"), ("Fogos", "fogos de artifício"),
+    ("Cavalos", "cavalo"), ("Pássaros", "pássaro"), ("Tatuagens", "tatuagem"), ("Viagens de avião", "avião"),
+    ("Cidade à noite", "cidade à noite"),
+]
+
+
 def ajuste_busca(config: dict) -> dict:
     a = dict(AJUSTE_BUSCA)
     extra = config.get("ia_busca")
@@ -128,16 +181,22 @@ def ajuste_busca(config: dict) -> dict:
     return a
 
 
-def vetor_da_busca(config: dict, texto: str, ajuste: dict):
-    """-> (vetor, como a IA entendeu). Traduz para o inglês; se sobrar palavra sem tradução, junta com o português."""
+class NaoGuardada(Exception):
+    """A busca ainda não está guardada e o modelo de texto está fechado."""
+
+
+def vetor_da_busca(config: dict, texto: str, ajuste: dict, buscador=None, so_rapido: bool = False):
+    """-> (vetor, como a IA entendeu). Traduz para o inglês; se sobrar palavra sem tradução, junta com o português.
+    so_rapido: se precisar abrir o modelo de texto, levanta NaoGuardada em vez de esperar."""
+    b = buscador or BUSCADOR
     from galeria.traducao import traduzir
     ingles, tudo = traduzir(texto) if ajuste.get("traduzir", True) else (texto, False)
     if not ingles or ingles.lower() == texto.lower():
-        return BUSCADOR.vetor_busca(config, texto, ajuste["frases_pt"]), texto
-    v_en = BUSCADOR.vetor_busca(config, ingles, ajuste["frases"])
+        return b.vetor_busca(config, texto, ajuste["frases_pt"], so_rapido), texto
+    v_en = b.vetor_busca(config, ingles, ajuste["frases"], so_rapido)
     if tudo:
         return v_en, ingles
-    v_pt = BUSCADOR.vetor_busca(config, texto, ajuste["frases_pt"])
+    v_pt = b.vetor_busca(config, texto, ajuste["frases_pt"], so_rapido)
     return _normalizar(v_en + v_pt), ingles
 
 
@@ -223,7 +282,10 @@ def lista_do_repositorio(modelo: dict = CLIP, url_base: str = URL_HF) -> dict[st
         itens = json.loads(r.read().decode("utf-8"))
     saida = {}
     for it in itens:
-        if it.get("type") == "file" and it.get("path") in modelo["arquivos"]:
+        caminho = it.get("path") or ""
+        pasta = modelo.get("pasta_toda")
+        if it.get("type") == "file" and (caminho in modelo["arquivos"] or (
+                pasta and caminho.startswith(pasta) and "/" not in caminho[len(pasta):])):
             lfs = it.get("lfs") or {}
             saida[it["path"]] = {"tamanho": int(lfs.get("size") or it.get("size") or 0), "sha256": lfs.get("oid")}
     faltam = [a for a in modelo["arquivos"] if a not in saida]
@@ -457,19 +519,23 @@ def dar_passagem(parar=None, maximo: float = 60.0) -> None:
         time.sleep(0.05)
 
 
+def tabela_de(modelo: dict) -> str:
+    return "ia_vetores2" if modelo.get("tabela") == "ia_vetores2" else "ia_vetores"
+
+
 def pendentes(con, modelo: dict = CLIP, limite: int = LOTE) -> list:
     return con.execute(
-        """SELECT m.id, m.hash FROM midias m LEFT JOIN ia_vetores v ON v.midia_id = m.id AND v.modelo = ?
+        f"""SELECT m.id, m.hash FROM midias m LEFT JOIN {tabela_de(modelo)} v ON v.midia_id = m.id AND v.modelo = ?
            WHERE v.midia_id IS NULL AND m.miniatura_status = 'ok' AND m.na_lixeira_em IS NULL
            ORDER BY m.data_local DESC, m.id DESC LIMIT ?""", (modelo["nome"], limite)).fetchall()
 
 
 def contar(con, modelo: dict = CLIP) -> dict:
     r = con.execute(
-        """SELECT COUNT(*) AS total,
+        f"""SELECT COUNT(*) AS total,
                   SUM(CASE WHEN v.vetor IS NOT NULL THEN 1 ELSE 0 END) AS feitas,
                   SUM(CASE WHEN v.midia_id IS NOT NULL AND v.vetor IS NULL THEN 1 ELSE 0 END) AS erros
-           FROM midias m LEFT JOIN ia_vetores v ON v.midia_id = m.id AND v.modelo = ?
+           FROM midias m LEFT JOIN {tabela_de(modelo)} v ON v.midia_id = m.id AND v.modelo = ?
            WHERE m.miniatura_status = 'ok' AND m.na_lixeira_em IS NULL""", (modelo["nome"],)).fetchone()
     return {"total": r["total"] or 0, "feitas": r["feitas"] or 0, "erros": r["erros"] or 0}
 
@@ -486,7 +552,7 @@ def ler_fotos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=N
     log.info("IA: lendo as fotos com o %s (%s).", modelo["nome"], nome_provedor(visual.sessao))
     c = contar(con, modelo)
     if progresso is not None:
-        progresso.fase, progresso.feitos, progresso.total = "ia", c["feitas"] + c["erros"], c["total"]
+        progresso.fase, progresso.feitos, progresso.total = "ia" if modelo is CLIP else "reforco", c["feitas"] + c["erros"], c["total"]
     while True:
         lote = pendentes(con, modelo)
         if not lote:
@@ -506,11 +572,12 @@ def ler_fotos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=N
                 resumo["erros"] += 1
         if linhas:
             con.execute("BEGIN IMMEDIATE")
-            con.executemany("""INSERT INTO ia_vetores (midia_id, modelo, vetor, erro) VALUES (?, ?, ?, ?)
+            con.executemany(f"""INSERT INTO {tabela_de(modelo)} (midia_id, modelo, vetor, erro) VALUES (?, ?, ?, ?)
                                ON CONFLICT (midia_id) DO UPDATE SET modelo = excluded.modelo, vetor = excluded.vetor,
                                    erro = excluded.erro, feito_em = datetime('now', 'localtime')""", linhas)
             con.execute("COMMIT")
-            INDICE.sujo = True
+            if modelo is CLIP:
+                INDICE.sujo = True
         if progresso is not None:
             progresso.feitos += len(linhas)
             progresso.atual = f"{progresso.feitos} de {progresso.total}"
@@ -525,21 +592,28 @@ def ler_fotos(con, config: dict, pasta_miniaturas: Path, progresso=None, parar=N
 class Indice:
     """Todos os vetores na memória (50 mil fotos ≈ 75 MB): a busca leva milissegundos."""
 
-    def __init__(self):
+    def __init__(self, modelo: dict = CLIP, passo: int = 1):
+        self.modelo = modelo
+        self.passo = passo             # durante a leitura, só se renova a cada tantas fotos novas
         self.trava = threading.Lock()
         self.ids = None
         self.matriz = None
         self.sujo = True
         self.assinatura = None
 
-    def carregar(self, con, modelo: dict = CLIP):
+    def carregar(self, con):
         import numpy as np
-        assinatura = tuple(con.execute("SELECT COUNT(*), MAX(rowid), MAX(feito_em) FROM ia_vetores WHERE modelo = ?",
-                                       (modelo["nome"],)).fetchone())
+        modelo, tabela = self.modelo, tabela_de(self.modelo)
+        if self.passo > 1 and pendentes(con, modelo, 1):
+            feitas = con.execute(f"SELECT COUNT(*) FROM {tabela} WHERE modelo = ?", (modelo["nome"],)).fetchone()[0]
+            assinatura = ("lendo", feitas // self.passo)
+        else:
+            assinatura = tuple(con.execute(f"SELECT COUNT(*), MAX(rowid), MAX(feito_em) FROM {tabela} WHERE modelo = ?",
+                                           (modelo["nome"],)).fetchone())
         with self.trava:
             if self.matriz is not None and not self.sujo and assinatura == self.assinatura:
                 return self.ids, self.matriz
-            linhas = con.execute("SELECT midia_id, vetor FROM ia_vetores WHERE modelo = ? AND vetor IS NOT NULL",
+            linhas = con.execute(f"SELECT midia_id, vetor FROM {tabela} WHERE modelo = ? AND vetor IS NOT NULL",
                                  (modelo["nome"],)).fetchall()
             if linhas:
                 self.ids = np.array([r[0] for r in linhas], dtype=np.int64)
@@ -571,12 +645,14 @@ class Indice:
 
 
 INDICE = Indice()
+INDICE2 = Indice(CLIP2, passo=300)
 
 
 class Buscador:
     """Guarda o modelo de texto carregado enquanto a pessoa está buscando (solta depois de 10 min parado)."""
 
-    def __init__(self):
+    def __init__(self, modelo: dict = CLIP):
+        self.modelo = modelo
         self.trava = threading.Lock()
         self.textual = None
         self.usado = 0.0
@@ -584,8 +660,8 @@ class Buscador:
         self.vetores: dict = {}
         # Guardar e ler do banco o que a IA já entendeu (o servidor liga): buscar de novo, mesmo depois de fechar
         # ou atualizar o app, não abre o modelo de texto (1 GB: é ele que demora).
-        self.ler = lambda frase: None
-        self.guardar = lambda frase, vetor: None
+        self.ler = lambda modelo, frase: None
+        self.guardar = lambda modelo, frase, vetor: None
 
     def preparar(self, config: dict) -> None:
         """Abre o modelo de texto antes da hora (quando você clica na caixa de busca)."""
@@ -596,12 +672,12 @@ class Buscador:
             if self.textual is None:
                 # O modelo de texto roda no processador: uma busca é só uma frase (rápido), e no PC do Wesley o
                 # DirectML falhou com ele (erro do Windows que nem dava para ler). As fotos continuam na placa.
-                self.textual = Textual(pasta_do_modelo(config), usar_placa=False)
+                self.textual = Textual(pasta_do_modelo(config, self.modelo), usar_placa=False)
                 threading.Thread(target=self._soltar_depois, name="ia-soltar", daemon=True).start()
             self.usado = time.time()
             return self.textual.vetor(texto)
 
-    def vetor_busca(self, config: dict, texto: str, frases: list[str]):
+    def vetor_busca(self, config: dict, texto: str, frases: list[str], so_rapido: bool = False):
         """A busca vira algumas frases ("espelho", "uma foto de espelho"); o vetor é a média delas."""
         import numpy as np
         chave = (texto, tuple(frases))
@@ -609,12 +685,14 @@ class Buscador:
             if chave in self.vetores:
                 return self.vetores[chave]
         guardada = json.dumps([texto, *frases], ensure_ascii=False)
-        v = self.ler(guardada)
+        v = self.ler(self.modelo["nome"], guardada)
         if v is not None:
             return v
+        if so_rapido and self.textual is None:
+            raise NaoGuardada(texto)
         v = np.mean([self.vetor_texto(config, f.replace("{}", texto)) for f in frases], axis=0)
         v = _normalizar(v)
-        self.guardar(guardada, v)
+        self.guardar(self.modelo["nome"], guardada, v)
         with self.trava:
             if len(self.vetores) > 50:
                 self.vetores.pop(next(iter(self.vetores)))
@@ -638,6 +716,7 @@ class Buscador:
 
 
 BUSCADOR = Buscador()
+BUSCADOR2 = Buscador(CLIP2)
 
 
 # ============================================================================ diagnóstico (diagnosticar_ia.bat)

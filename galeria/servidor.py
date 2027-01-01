@@ -37,7 +37,7 @@ from galeria.config import Pastas, carregar_config, obter_pastas, salvar_config
 from galeria.geracao import caminho_disponivel
 from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_video, gerar_miniaturas
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
-from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
+from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
@@ -49,7 +49,7 @@ from galeria.unidades import UnidadeDetectada, cadastrar_unidade, detectar_unida
 log = logging.getLogger(__name__)
 
 PASTA_WEB = Path(__file__).parent / "web"
-VERSAO_API = 17
+VERSAO_API = 18
 COOKIE_TRANCADA = "album_trancada"
 # Este pedido veio de quem abriu a pasta trancada com a senha? (vale só durante o pedido)
 DESBLOQUEADO: contextvars.ContextVar[bool] = contextvars.ContextVar("desbloqueado", default=False)
@@ -201,8 +201,22 @@ class PedidoIA(BaseModel):
     ligada: bool | None = None
     rostos: bool | None = None
     texto: bool | None = None          # Etapa 7.3: ler o texto dentro das fotos
+    reforco: bool | None = None        # v0.13.0: o modelo grande da busca
+    sozinha: bool | None = None        # v0.13.0: juntar sozinha as pessoas repetidas de que tem certeza
     pasta_modelos: str | None = None   # "" = padrão (D:\AppFotos\modelos)
     placa: bool | None = None          # usar a placa de vídeo
+
+
+class PedidoSegundoPlano(BaseModel):
+    ligado: bool | None = None         # fechar a janela deixa o app rodando (ícone perto do relógio)
+    com_windows: bool | None = None    # abrir sozinho (só o ícone) quando o Windows liga
+
+
+class PedidoIguais(BaseModel):
+    ids: list[int] = []                # as fotos do grupo
+    melhor: int | None = None          # a que fica
+    todas: bool = False                # em todos os grupos, ficar só com a melhor
+    confirmar: bool = False
 
 
 class PedidoCelular(BaseModel):
@@ -350,6 +364,16 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                     if parar_auto.wait(6 * 3600):
                         return
             threading.Thread(target=de_tempos_em_tempos, name="backup-automatico", daemon=True).start()
+
+            def completar_ia():
+                espera = 20
+                while not parar_auto.wait(espera):
+                    espera = 900
+                    try:
+                        app.state.baixar_reforco_sozinho()
+                    except Exception:  # noqa: BLE001
+                        log.exception("Não consegui começar o download do modelo grande")
+            threading.Thread(target=completar_ia, name="completar-ia", daemon=True).start()
         # v0.9.0: atualização pela internet (o aviso aparece sozinho quando sai versão nova no GitHub).
         e_ = app.state.estado
 
@@ -988,7 +1012,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def fonte_ou_erro(fonte: str) -> tuple[str, tuple]:
         if fonte == "trancada" and not DESBLOQUEADO.get():
             raise HTTPException(403, "Pasta trancada: digite a senha.")
-        if fonte.startswith(("busca:", "parecidas:", "item:")):
+        if fonte.startswith(("busca:", "parecidas:", "item:", "colecao:")):
             ids = resultados_ia(fonte)
             return (f"{organizacao.BASE} AND {organizacao.SEM_LIXEIRA} AND m.id IN (SELECT value FROM json_each(?))",
                     (json.dumps(ids),))
@@ -1006,7 +1030,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         if ordem == "saida" and fonte == "lixeira":
             col = "replace(m.na_lixeira_em, ' ', 'T')"
             return col, "ASC", f"{col} ASC, m.id ASC", ()
-        if ordem == "relevancia" and fonte.startswith(("busca:", "parecidas:", "item:")):
+        if ordem == "relevancia" and fonte.startswith(("busca:", "parecidas:", "item:", "colecao:")):
             posicoes = "," + ",".join(map(str, resultados_ia(fonte))) + ","
             return "NULL", "ASC", "instr(?, ',' || m.id || ',')", (posicoes,)
         raise HTTPException(400, "Ordem inválida.")
@@ -2658,28 +2682,29 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
 
     ia_estado = {"download": ia.Download(), "resultados": {}}
 
-    def _ler_busca(frase: str):
+    def _ler_busca(modelo: str, frase: str):
         import numpy as np
         try:
-            linhas = consultar("SELECT vetor FROM ia_buscas WHERE modelo = ? AND frase = ?", (ia.CLIP["nome"], frase))
+            linhas = consultar("SELECT vetor FROM ia_buscas WHERE modelo = ? AND frase = ?", (modelo, frase))
         except Exception:  # noqa: BLE001 (é só um atalho: sem ele a busca calcula de novo)
             return None
         return np.frombuffer(linhas[0]["vetor"], dtype=np.float32) if linhas else None
 
-    def _guardar_busca(frase: str, vetor) -> None:
+    def _guardar_busca(modelo: str, frase: str, vetor) -> None:
         import numpy as np
 
         def fazer(con):
             con.execute("""INSERT INTO ia_buscas (modelo, frase, vetor) VALUES (?, ?, ?)
                            ON CONFLICT (modelo, frase) DO UPDATE SET vetor = excluded.vetor""",
-                        (ia.CLIP["nome"], frase, np.asarray(vetor, dtype=np.float32).tobytes()))
-            con.execute("DELETE FROM ia_buscas WHERE rowid NOT IN (SELECT rowid FROM ia_buscas ORDER BY rowid DESC LIMIT 2000)")
+                        (modelo, frase, np.asarray(vetor, dtype=np.float32).tobytes()))
+            con.execute("DELETE FROM ia_buscas WHERE rowid NOT IN (SELECT rowid FROM ia_buscas ORDER BY rowid DESC LIMIT 4000)")
         try:
             escrever(fazer)
         except Exception:  # noqa: BLE001
             log.debug("não guardei a busca", exc_info=True)
 
-    ia.BUSCADOR.ler, ia.BUSCADOR.guardar = _ler_busca, _guardar_busca
+    for b in (ia.BUSCADOR, ia.BUSCADOR2):
+        b.ler, b.guardar = _ler_busca, _guardar_busca
 
     def estado_ia() -> dict:
         e = estado()
@@ -2689,6 +2714,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             c = ia.contar(e.con)
             cr = rostos_mod.contar(e.con)
             ct = texto_mod.contar(e.con)
+            c2 = ia.contar(e.con, ia.CLIP2)
             cp, cd = detalhes_mod.contar(e.con), rostos_mod.contar_de_perto(e.con)
         try:
             lista = ia.provedores()
@@ -2706,6 +2732,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 "modelo_texto": {"nome": "PP-OCRv5 (latin)", "pronto": ia.texto_pronto(config),
                                  "bytes": ia.TEXTO_DET["bytes"] + ia.TEXTO_REC["bytes"]},
                 "textos": ct, "partes": cp, "de_perto": cd,
+                "reforco_ligado": ia.reforco_ligado(config), "reforco": c2, "sozinha": config.get("ia_sozinha", True) is not False,
+                "modelo_reforco": {"nome": ia.CLIP2["nome"], "pronto": ia.modelo_pronto(config, ia.CLIP2), "bytes": ia.CLIP2["bytes"]},
                 "faltam_bytes": sum(m["bytes"] for m in ia.modelos_necessarios(config) if not ia.modelo_pronto(config, m)),
                 "onde": onde, "fotos": c, "rostos": cr, "download": ia_estado["download"].como_dict()}
 
@@ -2736,6 +2764,12 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             config["ia_rostos"] = pedido.rostos
         if pedido.texto is not None:
             config["ia_texto"] = pedido.texto
+        if pedido.reforco is not None:
+            config["ia_reforco"] = pedido.reforco
+            if not pedido.reforco:
+                ia.BUSCADOR2.soltar()
+        if pedido.sozinha is not None:
+            config["ia_sozinha"] = pedido.sozinha
         salvar_config(e.pastas, config)
         if config.get("ia_ligada") and ia.texto_ligado(config) and ia.texto_pronto(config):
             e.motor.enfileirar("texto", {}, prioridade=-4)
@@ -2761,10 +2795,19 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                           url_base=getattr(app.state, "ia_url_base", ia.URL_HF))
                 d.fase, d.mensagem = "pronto", "Modelos baixados e conferidos."
                 ia.BUSCADOR.soltar()
-                if carregar_config(e.pastas).get("ia_ligada"):
-                    e.motor.enfileirar("ia", {}, prioridade=-2)
-                    e.motor.enfileirar("rostos", {}, prioridade=-2)
-                    e.motor.enfileirar("texto", {}, prioridade=-4)
+                def comecar():
+                    if carregar_config(e.pastas).get("ia_ligada"):
+                        e.motor.enfileirar("ia", {}, prioridade=-2)
+                        e.motor.enfileirar("rostos", {}, prioridade=-2)
+                        e.motor.enfileirar("texto", {}, prioridade=-4)
+                comecar()
+                if ia.reforco_ligado(config) and not ia.modelo_pronto(config, ia.CLIP2):
+                    # O modelo grande vem por último: a IA já trabalha com o primeiro enquanto ele baixa.
+                    d.fase, d.mensagem, d.inicio, d.bytes_feitos = "baixando", "Modelo grande da busca", time.time(), 0
+                    ia.baixar(config, d, [ia.CLIP2], url_base=getattr(app.state, "ia_url_base", ia.URL_HF))
+                    d.fase, d.mensagem = "pronto", "Modelos baixados e conferidos."
+                    ia.BUSCADOR2.soltar()
+                    comecar()
             except ia.Cancelado:
                 d.fase, d.mensagem = "cancelado", "Download parado. Da próxima vez continua de onde parou."
             except Exception as erro:  # noqa: BLE001
@@ -2777,10 +2820,58 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         threading.Thread(target=rodar, name="ia-baixar", daemon=True).start()
         return d.como_dict()
 
+    def baixar_reforco_sozinho() -> None:
+        """Com a IA ligada e espaço de sobra, o modelo grande baixa sem você precisar pedir."""
+        config = carregar_config(estado().pastas)
+        if (not config.get("ia_ligada") or not ia.modelo_pronto(config) or not ia.reforco_ligado(config)
+                or ia.modelo_pronto(config, ia.CLIP2) or ia_estado["download"].rodando or ia_estado.get("cancelou")):
+            return
+        pasta = ia.pasta_modelos(config)
+        livre = espaco_livre(str(pasta if pasta.exists() else pasta.parent), None)
+        if livre is not None and livre < 12_000_000_000:
+            log.info("IA: pouco espaço livre para o modelo grande (%.1f GB).", livre / 1e9)
+            return
+        log.info("IA: baixando o modelo grande da busca (~4,6 GB).")
+        baixar_modelos()
+    app.state.baixar_reforco_sozinho = baixar_reforco_sozinho
+
     @app.post("/api/ia/cancelar")
     def cancelar_download_ia():
+        ia_estado["cancelou"] = True                 # não recomeça sozinho até abrir o app de novo
         ia_estado["download"].parar.set()
         return ia_estado["download"].como_dict()
+
+    refinando: dict[str, str] = {}
+
+    def vetor_do_reforco(config: dict, valor: str):
+        """O vetor da busca no modelo grande. Se ele está fechado (abrir leva uns segundos), devolve None, abre em segundo
+        plano e a tela pergunta de novo: a primeira resposta sai na hora, com o modelo rápido."""
+        texto = ia.limpar_texto(valor, canonicalizar=False)[:200]
+        ajuste = ia.ajuste_busca(config)
+        try:
+            return ia.vetor_da_busca(config, texto, ajuste, ia.BUSCADOR2, so_rapido=True)[0]
+        except ia.NaoGuardada:
+            pass
+        except Exception:  # noqa: BLE001 (o modelo rápido já respondeu)
+            log.warning("IA (modelo grande): falha na busca", exc_info=True)
+            refinando[valor] = "falhou"
+            return None
+        if refinando.get(valor) is None:
+            if len(refinando) > 200:
+                refinando.clear()
+            refinando[valor] = "abrindo"
+
+            def abrir():
+                try:
+                    with ia.na_frente():
+                        ia.vetor_da_busca(config, texto, ajuste, ia.BUSCADOR2)
+                    refinando.pop(valor, None)
+                except Exception:  # noqa: BLE001
+                    log.warning("IA (modelo grande): não abriu", exc_info=True)
+                    refinando[valor] = "falhou"
+                    ia.BUSCADOR2.soltar()
+            threading.Thread(target=abrir, name="ia-refinar", daemon=True).start()
+        return None
 
     def resultados_ia(fonte: str) -> list[int]:
         """Ids da busca (mais parecida primeiro). Guarda as últimas buscas para a tela rolar sem recalcular."""
@@ -2802,12 +2893,21 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             raise HTTPException(409, "Baixe os modelos de IA em Ferramentas → Inteligência artificial.")
         with e.trava:
             detalhes_mod.PARTES_NA_MEMORIA.carregar(e.con)
-            assinatura = (ia.INDICE.carregar(e.con) and ia.INDICE.assinatura, detalhes_mod.PARTES_NA_MEMORIA.assinatura, texto_mod.assinatura(e.con),
+            tem_reforco = ia.reforco_pronto(config) and len(ia.INDICE2.carregar(e.con)[0]) >= detalhes_mod.MINIMO
+            assinatura = (tem_reforco and ia.INDICE2.assinatura, ia.INDICE.carregar(e.con) and ia.INDICE.assinatura, detalhes_mod.PARTES_NA_MEMORIA.assinatura, texto_mod.assinatura(e.con),
                           json.dumps(ia.ajuste_busca(config), sort_keys=True))
         cache = ia_estado["resultados"]
+        vetor2 = None
         if fonte in cache and cache[fonte][0] == assinatura:
-            return cache[fonte][1]
-        if tipo == "busca":
+            if not cache[fonte][2]:
+                return cache[fonte][1]
+            vetor2 = vetor_do_reforco(config, valor)        # a resposta rápida já saiu: o modelo grande ficou pronto?
+            if vetor2 is None:
+                if refinando.get(valor) == "falhou":        # fica a resposta do modelo rápido, e a tela para de esperar
+                    cache[fonte] = (*cache[fonte][:2], False)
+                return cache[fonte][1]
+        falta_refinar = False
+        if tipo in ("busca", "colecao"):
             texto = ia.limpar_texto(valor, canonicalizar=False)[:200]
             if not texto:
                 raise HTTPException(400, "Escreva o que procurar.")
@@ -2823,7 +2923,14 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 ids_todos, notas = ia.INDICE.todas_as_notas(e.con, vetor)
                 inteira = float(notas.max()) if len(notas) else None
                 notas = detalhes_mod.notas_da_busca(e.con, ids_todos, notas, vetor)
-                ids_texto = texto_mod.buscar(e.con, valor)
+                ids2, matriz2 = ia.INDICE2.carregar(e.con) if tem_reforco else ((), None)
+            if tem_reforco:
+                vetor2 = vetor2 if vetor2 is not None else vetor_do_reforco(config, valor)
+                falta_refinar = vetor2 is None and refinando.get(valor) != "falhou"
+                if vetor2 is not None:
+                    notas = detalhes_mod.somar_reforco(ids_todos, notas, ids2, matriz2 @ vetor2.astype("float32"))
+            with e.trava:
+                ids_texto = texto_mod.buscar(e.con, valor) if tipo == "busca" else []      # (coleção: só o que aparece)
             # Fotos com essas palavras ESCRITAS (prints, documentos) vêm primeiro; depois as que a IA acha que
             # mostram aquilo (só as que se destacam da biblioteca).
             ja = set(ids_texto)
@@ -2840,24 +2947,31 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             ids = [i for i, nota in prox if nota >= ia.MINIMO_PARECIDA or i == int(valor)]
         else:
             raise HTTPException(400, "Busca inválida.")
-        if len(cache) > 30:
+        if len(cache) > 100:
             cache.pop(next(iter(cache)))
-        cache[fonte] = (assinatura, ids)
+        cache[fonte] = (assinatura, ids, falta_refinar)
         return ids
 
     @app.post("/api/busca/preparar")
     def preparar_busca():
         """Clicou na caixa de busca: abre o modelo de texto enquanto a pessoa escreve."""
         config = carregar_config(estado().pastas)
-        if not config.get("ia_ligada") or not ia.modelo_pronto(config) or ia.BUSCADOR.textual is not None:
+        if not config.get("ia_ligada") or not ia.modelo_pronto(config):
             return {"ok": True}
+        abrir_estes = [b for b in (ia.BUSCADOR, ia.BUSCADOR2) if b.textual is None and (b is ia.BUSCADOR or ia.reforco_pronto(config))]
+        if not abrir_estes or ia_estado.get("abrindo"):
+            return {"ok": True}
+        ia_estado["abrindo"] = True
 
         def abrir():
             try:
                 with ia.na_frente():
-                    ia.BUSCADOR.preparar(config)
+                    for b in abrir_estes:
+                        b.preparar(config)
             except Exception:  # noqa: BLE001 (a busca em si mostra o erro)
                 log.warning("IA: não consegui abrir o modelo de texto antes da hora", exc_info=True)
+            finally:
+                ia_estado["abrindo"] = False
         threading.Thread(target=abrir, name="ia-preparar", daemon=True).start()
         return {"ok": True}
 
@@ -2890,9 +3004,158 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         no_texto = len(consultar(
             f"SELECT 1 FROM midias m WHERE {organizacao.BASE} AND {organizacao.SEM_LIXEIRA} "
             "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids_texto),))) if ids_texto else 0
-        return {"q": q, "no_texto": no_texto, "total": len(consultar(
+        guardado = ia_estado["resultados"].get("busca:" + q)
+        return {"q": q, "refinando": bool(guardado and guardado[2]), "no_texto": no_texto, "total": len(consultar(
             f"SELECT 1 FROM midias m WHERE {organizacao.BASE} AND {organizacao.SEM_LIXEIRA} "
             "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))), "fotos": c, "pessoas": pessoas, "itens": achados}
+
+    # ------------------------------------------------------------------ o que a IA faz sozinha (v0.13.0)
+
+    @app.get("/api/colecoes")
+    def colecoes():
+        """As coleções que a IA montou. Devolve o que já está pronto e, se algo mudou, refaz em segundo plano."""
+        config = carregar_config(estado().pastas)
+        prontas = consultar("""SELECT c.nome, c.frase, c.fotos, c.capa FROM ia_colecoes c JOIN midias m ON m.id = c.capa
+                               WHERE m.na_lixeira_em IS NULL AND m.trancada = 0 ORDER BY c.posicao""")
+        if config.get("ia_ligada") and ia.modelo_pronto(config) and not ia_estado.get("colecoes_rodando"):
+            e = estado()
+            with e.trava:
+                marca = (len(ia.INDICE.carregar(e.con)[0]) // 200, len(ia.INDICE2.carregar(e.con)[0]) // 1000,
+                         len(detalhes_mod.PARTES_NA_MEMORIA.carregar(e.con)[0]) // 1000, ia.reforco_pronto(config))
+            if marca != ia_estado.get("colecoes_marca"):
+                ia_estado["colecoes_rodando"] = True
+                threading.Thread(target=refazer_colecoes, args=(config, marca), name="ia-colecoes", daemon=True).start()
+        return {"colecoes": prontas}
+
+    def refazer_colecoes(config: dict, marca) -> None:
+        try:
+            achadas, falta = [], False
+            for nome, frase in ia.COLECOES:
+                try:                                    # só com o que já está guardado: não abre o modelo à toa
+                    ia.vetor_da_busca(config, frase, ia.ajuste_busca(config), so_rapido=True)
+                except ia.NaoGuardada:
+                    falta = True
+                    continue
+                ids = so_visiveis(resultados_ia("colecao:" + frase))
+                if len(ids) >= 8:
+                    achadas.append((nome, frase, len(ids), ids[0]))
+            achadas.sort(key=lambda c: -c[2])
+
+            def gravar(con):
+                con.execute("DELETE FROM ia_colecoes")
+                con.executemany("INSERT INTO ia_colecoes (nome, frase, fotos, capa, posicao) VALUES (?, ?, ?, ?, ?)",
+                                [(*c, k) for k, c in enumerate(achadas)])
+            escrever(gravar)
+            ia_estado["colecoes_marca"] = None if falta else marca
+        except Exception:  # noqa: BLE001
+            log.exception("IA: falha ao montar as coleções")
+            ia_estado["colecoes_marca"] = marca
+        finally:
+            ia_estado["colecoes_rodando"] = False
+
+    @app.get("/api/ia/acoes")
+    def acoes_da_ia():
+        """O diário: pessoas repetidas que a IA juntou sem perguntar."""
+        linhas = consultar("""SELECT a.id, a.pessoa_id, a.feito_em, a.dados, p.nome FROM ia_acoes a JOIN pessoas p ON p.id = a.pessoa_id
+                              WHERE a.desfeita = 0 AND a.tipo = 'juntou' ORDER BY a.id DESC LIMIT 100""")
+        for x in linhas:
+            d = json.loads(x.pop("dados"))
+            x["quantos"], x["rostos"] = len(d["rostos"]), d["rostos"][:4]
+        with estado().trava:
+            limiar = rostos_mod.limiar_aprendido(estado().con)
+        return {"acoes": linhas, "limiar_rosto": limiar, "limiar_padrao": rostos_mod.LIMIAR}
+
+    @app.post("/api/ia/acoes/{acao_id}/desfazer")
+    def desfazer_acao_da_ia(acao_id: int):
+        nova = escrever(lambda con: rostos_mod.desfazer_acao(con, acao_id))
+        if nova is None:
+            raise HTTPException(404, "Isso já foi desfeito ou mudou depois.")
+        return {"id": nova}
+
+    # ------------------------------------------------------------------ fotos quase iguais (Etapa 7.4, v0.13.0)
+
+    def grupos_iguais() -> list[dict]:
+        e = estado()
+        with e.trava:
+            return iguais_mod.grupos(e.con)
+
+    @app.get("/api/iguais/resumo")
+    def resumo_iguais():
+        g = grupos_iguais()
+        return {"grupos": len(g), "a_mais": sum(len(x["fotos"]) - 1 for x in g), "bytes": sum(x["bytes"] for x in g)}
+
+    @app.get("/api/iguais")
+    def listar_iguais(limite: int = 40, deslocamento: int = 0):
+        g = grupos_iguais()
+        ini = max(0, deslocamento)
+        pagina = g[ini:ini + max(1, min(limite, 200))]
+        e = estado()
+        for x in pagina:
+            for f in x["fotos"]:
+                with e.trava:
+                    a = e.con.execute("""SELECT a.caminho_relativo, COALESCE(u.apelido, u.rotulo, 'HD') FROM arquivos a
+                                         JOIN unidades u ON u.id = a.unidade_id WHERE a.midia_id = ? ORDER BY a.status = 'ok' DESC, a.id
+                                         LIMIT 1""", (f["id"],)).fetchone()
+                f["caminho"], f["hd"] = (a[0], a[1]) if a else ("", "")
+        return {"total": len(g), "grupos": pagina}
+
+    @app.post("/api/iguais/limpar")
+    def limpar_iguais(pedido: PedidoIguais):
+        """Fica a melhor; as outras vão para a lixeira DO APP (30 dias para voltar). Sem confirmar, só diz o que faria."""
+        g = grupos_iguais()
+        if pedido.todas:
+            planos = [(x["fotos"][0]["id"], [f["id"] for f in x["fotos"][1:]]) for x in g]
+        else:
+            x = next((x for x in g if pedido.melhor in {f["id"] for f in x["fotos"]}), None)
+            if x is None:
+                raise HTTPException(404, "Este grupo mudou. Atualize a tela.")
+            do_grupo = {f["id"] for f in x["fotos"]}
+            planos = [(pedido.melhor, [i for i in dict.fromkeys(pedido.ids) if i in do_grupo and i != pedido.melhor])]
+        tamanhos = {f["id"]: f["tamanho"] for x in g for f in x["fotos"]}
+        saem = [i for _, outras in planos for i in outras]
+        resposta = {"fotos": len(saem), "bytes": sum(tamanhos[i] for i in saem), "ids": saem}
+        if not pedido.confirmar or not saem:
+            return resposta
+
+        def fazer(con):
+            for melhor, outras in planos:
+                if outras:
+                    iguais_mod.passar_para_a_melhor(con, melhor, outras)
+            return organizacao.aplicar_acao(con, saem, "lixeira")
+        resposta["feitas"] = escrever(fazer)
+        estado().motor.enfileirar("momentos", {})
+        return resposta
+
+    @app.post("/api/iguais/nao")
+    def nao_sao_iguais(pedido: PedidoIguais):
+        if not pedido.ids or len(pedido.ids) > 500:
+            raise HTTPException(400, "Escolha as fotos do grupo.")
+        return {"mudou": escrever(lambda con: iguais_mod.nao_sao_iguais(con, conferir_ids(pedido.ids)))}
+
+    # ------------------------------------------------------------------ segundo plano (v0.13.0)
+
+    def estado_segundo_plano() -> dict:
+        config = carregar_config(estado().pastas)
+        b = getattr(app.state, "bandeja", None)
+        return {"ligado": config.get("segundo_plano", True) is not False, "com_windows": bool(config.get("abrir_com_windows")),
+                "icone": bool(b and b.viva), "windows": sys.platform == "win32"}
+
+    @app.get("/api/segundo-plano")
+    def ver_segundo_plano():
+        return estado_segundo_plano()
+
+    @app.patch("/api/segundo-plano")
+    def mudar_segundo_plano(pedido: PedidoSegundoPlano):
+        config = carregar_config(estado().pastas)
+        if pedido.ligado is not None:
+            config["segundo_plano"] = pedido.ligado
+        if pedido.com_windows is not None:
+            ajustar = getattr(app.state, "abrir_com_windows", None)
+            if ajustar is not None and not ajustar(pedido.com_windows):
+                raise HTTPException(500, "O Windows não deixou mudar isso agora. Tente de novo.")
+            config["abrir_com_windows"] = pedido.com_windows
+        salvar_config(estado().pastas, config)
+        return estado_segundo_plano()
 
     # ------------------------------------------------------------------ itens ensinados (v0.10.0)
 

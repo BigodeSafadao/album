@@ -10,6 +10,9 @@ imageio-ffmpeg==0.8.1
 watchdog==7.1.1
 tzdata==2026.6
 send2trash==2.2.0
+# v0.13.0: o ícone perto do relógio (segundo plano).
+pystray==0.19.5; sys_platform == "win32"
+six==1.17.0; sys_platform == "win32"
 # Etapa 7 (IA, opcional — Regra 13): roda os modelos na placa de vídeo (DirectML) ou no processador.
 onnxruntime-directml==1.24.4; sys_platform == "win32"
 onnxruntime==1.24.4; sys_platform != "win32"

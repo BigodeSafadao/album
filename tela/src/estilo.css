@@ -985,3 +985,17 @@ button.cartao-pessoa.escolhida .circulo-grande { box-shadow: 0 0 0 4px var(--des
 .giro { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--hover); border-top-color: var(--destaque); animation: giro-busca .9s linear infinite; }
 @keyframes giro-busca { to { transform: rotate(360deg); } }
 body:has(.modal-fundo) .aviso-dia:not(.aviso-atualizacao) { display: none; }   /* não cobre os botões da janela aberta */
+
+/* v0.13.0: quase iguais, diário da IA */
+.grupo-iguais { background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 16px; }
+.fotos-iguais { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; }
+.foto-igual { flex: 0 0 240px; min-width: 0; font-size: 13px; line-height: 1.5; }
+.img-igual { display: block; width: 100%; height: 200px; padding: 0; border: 3px solid transparent; border-radius: 12px; background: var(--placeholder); overflow: hidden; cursor: pointer; }
+.img-igual img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.foto-igual.melhor .img-igual { border-color: var(--ok); }
+.foto-igual.sai .img-igual img { opacity: .55; }
+.linha-igual { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; }
+.caminho-igual { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linha-diario { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--borda); }
+.linha-diario img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+.giro.pequeno { width: 16px; height: 16px; border-width: 2px; flex: none; }

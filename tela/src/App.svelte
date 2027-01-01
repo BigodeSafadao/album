@@ -38,6 +38,8 @@
   import NomesMusicas from "./componentes/NomesMusicas.svelte";
   import Celular from "./telas/Celular.svelte";
   import Busca from "./telas/Busca.svelte";
+  import Iguais from "./telas/Iguais.svelte";
+  import Colecao from "./telas/Colecao.svelte";
   import IA from "./telas/IA.svelte";
   import Explorar from "./telas/Explorar.svelte";
   import Pessoas from "./telas/Pessoas.svelte";
@@ -58,7 +60,7 @@
   const TELAS = ["fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas", "unidades",
                  "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
                  "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
-                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item"];
+                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao"];
   const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
                    periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas", item: "explorar" };
   let alturaNesteDia = $state(0);   // sem o número: volta para a lista
@@ -68,9 +70,9 @@
     let tela = TELAS.includes(partes[0]) ? partes[0] : "fotos";
     const id = /^\d+$/.test(partes[1] || "") ? partes[1] : null;
     let caminho = "";
-    try { caminho = decodeURIComponent(partes.slice(tela === "busca" ? 1 : 2).join("/")); } catch (e) {}
+    try { caminho = decodeURIComponent(partes.slice(tela === "busca" || tela === "colecao" ? 1 : 2).join("/")); } catch (e) {}
     if (COM_ID[tela] && !id) tela = COM_ID[tela];
-    if (tela === "busca" && !caminho.trim()) tela = "explorar";
+    if ((tela === "busca" || tela === "colecao") && !caminho.trim()) tela = "explorar";
     app.rota = { tela, id, caminho };
     app.escolhendo = null;
   }
@@ -200,7 +202,9 @@
     {#if app.rota.tela === "retrospectiva"}<section class="tela"><Retrospectiva ano={app.rota.id} /></section>{/if}
     {#if app.rota.tela === "trancada"}<section class="tela"><Trancada /></section>{/if}
     {#if app.rota.tela === "ferramentas"}<section class="tela"><Ferramentas /></section>{/if}
-    {#if app.rota.tela === "copias"}<section class="tela"><Copias /></section>{/if}
+    {#if app.rota.tela === "copias"}<section class="tela"><Copias hds={app.rota.caminho === "hds"} /></section>{/if}
+    {#if app.rota.tela === "iguais"}<section class="tela"><Iguais /></section>{/if}
+    {#if app.rota.tela === "colecao"}<section class="tela">{#key app.rota.caminho}<Colecao nome={app.rota.caminho} />{/key}</section>{/if}
     {#if app.rota.tela === "backup"}<section class="tela"><Backup /></section>{/if}
     {#if app.rota.tela === "celular"}<section class="tela"><Celular /></section>{/if}
     {#if app.rota.tela === "busca"}<section class="tela">{#key app.rota.caminho}<Busca q={app.rota.caminho} />{/key}</section>{/if}

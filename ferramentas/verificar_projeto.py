@@ -16,7 +16,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 MANIFESTO = RAIZ / "MANIFESTO.txt"
-IGNORAR_PASTAS = {".venv", ".git", "__pycache__", ".pytest_cache", "node_modules", "backups-do-banco", "modelos",
+IGNORAR_PASTAS = {"python", ".venv", ".git", "__pycache__", ".pytest_cache", "node_modules", "backups-do-banco", "modelos",
                   "instalar"}
 IGNORAR_ARQUIVOS = {"MANIFESTO.txt", "versao.json", "desinstalar.exe", "instalacao_python.log", "diagnostico-acesso.txt", "liberar-pasta.txt",
                     "diagnostico-celular.txt", "diagnostico-ia.txt"}

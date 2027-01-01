@@ -1,12 +1,16 @@
 <script>
   // Ferramentas: arrumar a coleção (cópias repetidas, backup, limpeza).
   import Icone from "../componentes/Icone.svelte";
-  import { api, post } from "../lib/api.js";
+  import { api, patch, post } from "../lib/api.js";
   import { limparPrevia, tamanhoPrevia } from "../lib/cache.js";
   import { app, avisar, dadosMudaram } from "../lib/estado.svelte.js";
   import { numero, Prefs, tamanho } from "../lib/util.js";
   import { VOLUME_PADRAO } from "../lib/musica.js";
 
+  let iguais = $state(null), segundo = $state(null);
+  async function mudarSegundo(corpo) {
+    try { segundo = await patch("/api/segundo-plano", corpo); } catch (e) { avisar(e.message); segundo = await api("/api/segundo-plano"); }
+  }
   let copias = $state(null), backup = $state(null), limpeza = $state(null), musicas = $state(null);
   let cache = $state(null), previaTela = $state(0), limpandoCache = $state(false);
   let refazerMini = $state(false), apagarVideos = $state(false), ocupadoCache = $state(false);
@@ -14,6 +18,8 @@
     app.versaoDados;
     api("/api/cache").then((r) => (cache = r)).catch(() => {});
     tamanhoPrevia().then((n) => (previaTela = n));
+    api("/api/iguais/resumo").then((r) => (iguais = r)).catch(() => {});
+    api("/api/segundo-plano").then((r) => (segundo = r)).catch(() => {});
     api("/api/copias/resumo").then((r) => (copias = r)).catch(() => {});
     api("/api/backup/mapa").then((r) => (backup = r)).catch(() => {});
     api("/api/limpeza/resumo").then((r) => (limpeza = r)).catch(() => {});
@@ -73,6 +79,29 @@
         {/if}
       </div>
     </a>
+    <a class="ferramenta" href="#/iguais">
+      <div class="ic-f"><Icone nome="parecidas" tamanho={28} /></div>
+      <div class="corpo-f">
+        <h3>Fotos quase iguais</h3>
+        <p>A mesma foto em tamanhos diferentes: a original e a do WhatsApp, por exemplo.</p>
+        {#if iguais}
+          {#if iguais.grupos}<div class="destaque-f">{numero(iguais.a_mais)} {iguais.a_mais === 1 ? "foto menor" : "fotos menores"} que dá para tirar · {tamanho(iguais.bytes)}</div>
+          {:else}<div class="ok-f">Nenhuma encontrada até agora</div>{/if}
+        {/if}
+      </div>
+    </a>
+    {#if segundo && segundo.windows}
+      <div class="ferramenta">
+        <div class="ic-f"><Icone nome="ia" tamanho={28} /></div>
+        <div class="corpo-f">
+          <h3>Segundo plano</h3>
+          <p>Ao fechar a janela no ×, o app continua trabalhando, com o ícone perto do relógio. Para fechar de verdade: botão direito no ícone → Sair.</p>
+          <label class="linha-ia"><input type="checkbox" checked={segundo.ligado} onchange={(e) => mudarSegundo({ ligado: e.currentTarget.checked })} /><div>Continuar rodando ao fechar a janela</div></label>
+          <label class="linha-ia" style="margin-top:8px"><input type="checkbox" checked={segundo.com_windows} onchange={(e) => mudarSegundo({ com_windows: e.currentTarget.checked })} /><div>Ligar junto com o Windows (só o ícone, sem janela)</div></label>
+          {#if segundo.ligado && !segundo.icone}<div class="alerta-f">O ícone não apareceu desta vez: fechar a janela ainda desliga o app. Feche e abra o Álbum de novo.</div>{/if}
+        </div>
+      </div>
+    {/if}
     <a class="ferramenta" href="#/backup">
       <div class="ic-f"><Icone nome="backup" tamanho={28} /></div>
       <div class="corpo-f">

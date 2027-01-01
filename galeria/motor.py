@@ -48,7 +48,7 @@ log = logging.getLogger(__name__)
 INTERVALO_MONITOR = 5.0
 ESPERA_VIGIA = 4.0
 REVARRER_A_CADA_HORAS = 6
-TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto"}
+TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais"}
 ESPERA_TELA_CHEIA = 15.0
 
 
@@ -150,6 +150,7 @@ class Motor:
         self.enfileirar("momentos", {}, prioridade=0)
         # v0.10.1: primeiro tudo das fotos (miniaturas, IA, rostos, texto); os vídeos ficam por último.
         self.enfileirar("gerar_miniaturas", {"quais": "fotos"}, prioridade=-1)
+        self.enfileirar("quase_iguais", {}, prioridade=-2)
         if carregar_config(self.pastas).get("ia_ligada"):
             self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
         self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-5)
@@ -350,6 +351,22 @@ class Motor:
                 self.enfileirar("texto", {}, prioridade=-4)
             self.enfileirar("ia_sugestoes", {}, prioridade=-2)
             self.enfileirar("ia_partes", {}, prioridade=-3)
+            self.enfileirar("ia_reforco", {}, prioridade=-3)
+        elif tipo == "ia_reforco":
+            from galeria import ia
+            if not config.get("ia_ligada") or not ia.reforco_pronto(config):
+                return
+            resumo = ia.ler_fotos(con, config, self.pastas.miniaturas, progresso=self.progresso,
+                                  parar=self._parada(pesada=True, cede=True), modelo=ia.CLIP2)
+            if resumo["feitas"] or resumo["erros"]:
+                log.info("IA (modelo grande): %s", resumo)
+            self.enfileirar("ia_sugestoes", {}, prioridade=-3)
+        elif tipo == "quase_iguais":
+            from galeria import quase_iguais
+            resumo = quase_iguais.atualizar(con, self.pastas.miniaturas, progresso=self.progresso,
+                                            parar=self._parada(pesada=True, cede=True))
+            if resumo["novas"] or resumo["pares"]:
+                log.info("Fotos quase iguais: %s", resumo)
         elif tipo == "ia_partes":
             from galeria import detalhes, ia
             if not config.get("ia_ligada") or not ia.modelo_pronto(config):
@@ -374,11 +391,13 @@ class Motor:
             if not config.get("ia_ligada") or not ia.modelo_pronto(config):
                 return
             ajuste = ia.ajuste_busca(config)
-            for texto_sugestao in ia.SUGESTOES:
+            buscadores = [ia.BUSCADOR] + ([ia.BUSCADOR2] if ia.reforco_pronto(config) else [])
+            frases = list(dict.fromkeys(ia.SUGESTOES + [f for _, f in ia.COLECOES]))
+            for buscador, texto_sugestao in [(b, f) for b in buscadores for f in frases]:
                 if self._parada(pesada=True).is_set():
                     raise Interrompido()
                 try:
-                    ia.vetor_da_busca(config, texto_sugestao, ajuste)
+                    ia.vetor_da_busca(config, texto_sugestao, ajuste, buscador)
                 except Exception as erro:  # noqa: BLE001 (a busca normal ainda tenta e mostra o erro)
                     log.warning("IA: não consegui preparar as buscas sugeridas: %s", erro)
                     return
@@ -406,6 +425,10 @@ class Motor:
             r = rostos.agrupar(con)
             if r["atribuidos"]:
                 log.info("Pessoas: %s", r)
+            if config.get("ia_sozinha", True) is not False:
+                feitas = rostos.juntar_sozinha(con)
+                if feitas:
+                    log.info("Pessoas: a IA juntou sozinha %d repetida(s)", len(feitas))
         elif tipo == "lixeira_automatica":
             self._lixeira_automatica(con, config)
         elif tipo == "gerar_miniaturas":
@@ -682,7 +705,7 @@ class Motor:
 
 # Quanto o app costuma fazer por segundo em cada fase (aprende enquanto trabalha).
 RITMO_INICIAL = {"varrendo": 400.0, "processando": 15.0, "miniaturas": 8.0, "videos": 0.05, "relendo": 30.0,
-                 "ia": 10.0, "rostos": 5.0, "texto": 0.6, "detalhes": 1.5, "de_perto": 1.5}
+                 "ia": 10.0, "rostos": 5.0, "texto": 0.6, "detalhes": 1.5, "de_perto": 1.5, "reforco": 0.7, "iguais": 60.0}
 
 
 class Ritmo:

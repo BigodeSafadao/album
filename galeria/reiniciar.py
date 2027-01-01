@@ -164,8 +164,15 @@ def python_console(plano: dict) -> str:
     return str(exe)
 
 
-def bibliotecas_mudaram(projeto: Path) -> bool:
-    req, inst = projeto / "requirements.txt", projeto / ".venv" / "req-instalado.txt"
+def registro_das_bibliotecas(projeto: Path, python: str | None = None) -> Path:
+    """Onde está anotado o que foi instalado: na .venv ou, no instalador completo, na pasta python que vem junto."""
+    if python and Path(python).resolve().parent == (projeto / "python").resolve():
+        return projeto / "python" / "req-instalado.txt"
+    return projeto / ".venv" / "req-instalado.txt"
+
+
+def bibliotecas_mudaram(projeto: Path, python: str | None = None) -> bool:
+    req, inst = projeto / "requirements.txt", registro_das_bibliotecas(projeto, python)
     try:
         return req.read_bytes() != inst.read_bytes()
     except OSError:
@@ -185,7 +192,7 @@ def instalar_bibliotecas(plano: dict, registro) -> bool:
     if r.returncode != 0:
         registro("pip falhou: " + r.stderr.decode("utf-8", "replace")[-1500:])
         return False
-    shutil.copyfile(projeto / "requirements.txt", projeto / ".venv" / "req-instalado.txt")
+    shutil.copyfile(projeto / "requirements.txt", registro_das_bibliotecas(projeto, plano["python"]))
     return True
 
 
@@ -259,7 +266,7 @@ def main(caminho_plano: str) -> int:
 
     instalou = False
     motivo = None
-    if bibliotecas_mudaram(Path(plano["projeto"])):
+    if bibliotecas_mudaram(Path(plano["projeto"]), plano["python"]):
         instalou = True
         if not instalar_bibliotecas(plano, registro):
             motivo = "não consegui instalar as bibliotecas novas (sem internet?)"

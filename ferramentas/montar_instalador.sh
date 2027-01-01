@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Monta instalar/Instalar-Album.exe (instalador único) a partir de uma versão do git. Precisa do NSIS (makensis).
+# Monta Instalar-Album.exe (instalador completo, com o Python dentro) a partir de uma versão do git. Precisa do NSIS.
+# O arquivo NÃO fica na versão (são ~85 MB): vai para o ramo "instalador" do GitHub (ver publicar_instalador.sh). Como o
+# app se atualiza sozinho depois de instalado, um instalador antigo continua servindo.
 #   bash ferramentas/montar_instalador.sh            → usa o que está no HEAD
 #   bash ferramentas/montar_instalador.sh v0.9.1     → usa a tag
 # O instalador leva exatamente os arquivos da versão (os mesmos do MANIFESTO), sem a pasta instalar/.
@@ -27,8 +29,12 @@ done
   done
 } > "$TMP/desinstalar_lista.nsh"
 
+bash ferramentas/montar_python.sh "$TMP/stage"
+cmp "$TMP/stage/requirements.txt" "$TMP/stage/python/req-instalado.txt"
+
 cp ferramentas/instalador/album.nsi "$TMP/"
-mkdir -p instalar
+SAIDA="${SAIDA:-/tmp/album-instalador}"
+mkdir -p "$SAIDA"
 (cd "$TMP" && makensis -V2 -INPUTCHARSET UTF8 -DVERSAO="$VERSAO" -DORIGEM=stage -DSAIDA=Instalar-Album.exe album.nsi)
-cp "$TMP/Instalar-Album.exe" instalar/Instalar-Album.exe
-echo "instalar/Instalar-Album.exe ($VERSAO, $(du -h instalar/Instalar-Album.exe | cut -f1))"
+cp "$TMP/Instalar-Album.exe" "$SAIDA/Instalar-Album.exe"
+echo "$SAIDA/Instalar-Album.exe ($VERSAO, $(du -h "$SAIDA/Instalar-Album.exe" | cut -f1))"

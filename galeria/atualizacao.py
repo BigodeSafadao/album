@@ -41,7 +41,7 @@ INTERVALO_S = 6 * 3600
 HOSTS_PERMITIDOS = {"codeload.github.com", "github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"}
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 # Nunca são tocados pela atualização, mesmo que apareçam num pacote.
-PROTEGIDOS = {".venv", ".git", "modelos", "backups-do-banco", "node_modules"}
+PROTEGIDOS = {".venv", "python", ".git", "modelos", "backups-do-banco", "node_modules"}
 
 
 def versao_tupla(v: str) -> tuple[int, ...]:

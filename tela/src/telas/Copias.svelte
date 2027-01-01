@@ -1,12 +1,15 @@
 <script>
   // Cópias repetidas: a mesma foto em mais de um lugar. "Manter só uma" manda as outras para a
   // Lixeira do Windows (com confirmação, e nunca a última cópia).
+  import AbasCopias from "../componentes/AbasCopias.svelte";
   import Icone from "../componentes/Icone.svelte";
   import { api, post, miniatura } from "../lib/api.js";
   import { app, avisar, dadosMudaram, ir } from "../lib/estado.svelte.js";
   import { numero, tamanho } from "../lib/util.js";
 
-  let tipo = $state("mesmo_hd");
+  let { hds = false } = $props();
+  // svelte-ignore state_referenced_locally
+  let tipo = $state(hds ? "hds_diferentes" : "mesmo_hd");
   let resumo = $state(null);
   let grupos = $state([]), total = $state(0), carregando = $state(false);
   let marcadas = $state({});      // { arquivo_id: true } = apagar
@@ -82,10 +85,7 @@
     {/if}
   </div>
   <p class="sub" style="margin-top:8px">A mesma foto (conteúdo idêntico) guardada em mais de um lugar. As que você marcar vão para a <b>Lixeira do Windows</b>, sempre com confirmação. O app nunca apaga a última cópia.</p>
-  <div class="abas" style="padding:0 0 16px">
-    <button class:ativa={tipo === "mesmo_hd"} onclick={() => (tipo = "mesmo_hd")}>No mesmo HD{resumo ? ` (${numero(resumo.mesmo_hd.grupos)})` : ""}</button>
-    <button class:ativa={tipo === "hds_diferentes"} onclick={() => (tipo = "hds_diferentes")}>Em HDs diferentes{resumo ? ` (${numero(resumo.hds_diferentes.grupos)})` : ""}</button>
-  </div>
+  <AbasCopias ativa={tipo} {resumo} aoTrocar={(t) => (tipo = t)} />
   {#if tipo === "hds_diferentes"}
     <div class="aviso-faixa" style="margin-bottom:16px"><Icone nome="backup" tamanho={16} /> Estas cópias estão em HDs diferentes: são <b>backup</b>. Se um HD queimar, a foto continua no outro. O normal é manter.</div>
   {/if}

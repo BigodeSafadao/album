@@ -3,23 +3,23 @@
 App pessoal para organizar fotos e vídeos de todos os HDs, no estilo Google Fotos, usando o Immich como referência.
 "Álbum" é um nome provisório (antes "AppFotos"; a pasta do projeto e a dos dados continuam com o nome antigo).
 
-**Versão atual:** 0.12.0 — instalador de um arquivo só e atualização pela internet (o app avisa sozinho e reabre na versão nova). Etapa 7 (IA): busca por texto, fotos parecidas, pessoas (rostos) e texto dentro das fotos. Próximo: fotos quase iguais. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
+**Versão atual:** 0.13.0 — instalador completo (não precisa instalar o Python), atualização pela internet, segundo plano com ícone perto do relógio, e IA no próprio PC: busca por texto, pessoas, itens ensinados, coleções, texto dentro das fotos e fotos quase iguais. Próximo: mapa e lugares. Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
 
 ## Como abrir
 
-1. Dê dois cliques em **`iniciar.bat`**.
-2. Na primeira vez, ele prepara o ambiente. O app usa **sempre o Python 3.13**; se ele não estiver instalado, o próprio arquivo oferece instalar (pode conviver com outras versões).
-3. Abre a janela do app (depois da primeira vez, use o atalho **Álbum** na Área de Trabalho). Para fechar, feche a janela do app.
-4. Em **Bibliotecas → + Adicionar pasta**, escolha a pasta com suas fotos. O app só lê: nada é alterado no HD.
+1. Use o atalho **Álbum** na Área de Trabalho (ou o `iniciar.bat` na pasta do app).
+2. Em **Bibliotecas → + Adicionar pasta**, escolha a pasta com suas fotos. O app só lê: nada é alterado no HD.
+3. Fechar a janela no × deixa o app trabalhando, com o ícone perto do relógio. Para fechar de verdade: botão direito no
+   ícone → **Sair**. (Dá para mudar em Ferramentas → Segundo plano.)
 
 ## Instalar
 
-1. Baixe o instalador: **[Instalar-Album.exe](https://github.com/BigodeSafadao/album/raw/main/instalar/Instalar-Album.exe)**
-   (link fixo, sempre a versão mais nova).
+1. Baixe o instalador: **[Instalar-Album.exe](https://github.com/BigodeSafadao/album/raw/instalador/Instalar-Album.exe)**
+   (link fixo; já vem com tudo, inclusive o Python).
 2. Abra o arquivo. Se o Windows mostrar "O Windows protegeu o computador", clique em **Mais informações →
    Executar assim mesmo** (o instalador não tem assinatura digital paga).
-3. Avançar → Instalar → **Abrir o Álbum agora**. Na primeira vez ele prepara o Python 3.13 e as bibliotecas
-   (precisa de internet, alguns minutos). Depois, use o atalho **Álbum** na Área de Trabalho.
+3. Avançar → Instalar → **Abrir o Álbum agora**. Não precisa instalar mais nada. Os modelos da IA
+   (opcional) são baixados depois, pelo próprio app.
 
 Para desinstalar: Configurações do Windows → Aplicativos → Álbum (ou `desinstalar.exe` na pasta do app).
 Suas fotos nunca são apagadas.
@@ -33,8 +33,9 @@ Se a versão nova não abrir, volta sozinho para a anterior e avisa. Fotos, banc
 não são mexidos. Em **Ferramentas → Atualizações** dá para procurar na hora ou desligar a busca automática.
 
 Para publicar uma versão (desenvolvimento): subir o número em `galeria/__init__.py`, regenerar o `MANIFESTO.txt`
-(`python ferramentas/verificar_projeto.py --gerar`), montar o instalador (`bash ferramentas/montar_instalador.sh`,
-precisa do NSIS), criar a tag `vX.Y.Z` e atualizar o `versao.json` no `main` (é ele que dispara o aviso).
+(`python ferramentas/verificar_projeto.py --gerar`), criar a tag `vX.Y.Z` e atualizar o `versao.json` no `main` (é ele que dispara o aviso). O instalador
+(`montar_instalador.sh` e `publicar_instalador.sh`) só precisa ser refeito de vez em quando: depois de instalado, o app
+se atualiza sozinho.
 
 ## Se algo der errado
 

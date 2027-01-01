@@ -4,6 +4,25 @@ cd /d "%~dp0"
 title Album
 set "TENTOU_INSTALAR="
 
+rem Instalador completo: o Python e as bibliotecas ja vem na pasta "python".
+if exist "python\python.exe" (
+    fc /b requirements.txt python\req-instalado.txt >nul 2>nul
+    if errorlevel 1 (
+        echo Atualizando dependencias...
+        "python\python.exe" -m pip install --disable-pip-version-check -q --only-binary=:all: -r requirements.txt || goto :erro
+        copy /y requirements.txt python\req-instalado.txt >nul
+    )
+    "python\python.exe" ferramentas\verificar_projeto.py
+    if errorlevel 1 goto :erro
+    if /i "%~1"=="console" (
+        "python\python.exe" -m galeria
+        if errorlevel 1 goto :erro
+        exit /b 0
+    )
+    start "" "python\pythonw.exe" -m galeria %*
+    exit /b 0
+)
+
 :inicio
 
 rem O projeto usa SEMPRE o Python 3.13 (ver docs\DECISOES.md).

@@ -14,6 +14,7 @@
       const ocupado = s.download.rodando || (s.ligada && ((s.modelo.pronto && s.fotos.feitas + s.fotos.erros < s.fotos.total)
         || (s.rostos_ligado && s.modelo_rostos.pronto && s.rostos.feitas < s.rostos.total)
         || (s.modelo.pronto && s.partes.feitas < s.partes.total)
+        || (s.reforco_ligado && s.modelo_reforco.pronto && s.reforco.feitas < s.reforco.total)
         || (s.texto_ligado && s.modelo_texto.pronto && s.textos.feitas < s.textos.total)));
       clearTimeout(timer);
       timer = setTimeout(carregar, ocupado ? 1500 : 8000);
@@ -29,6 +30,11 @@
   async function baixar() {
     if (pasta.trim() !== s.pasta_modelos) await mudar({ pasta_modelos: pasta.trim() });
     try { await post("/api/ia/baixar"); carregar(); } catch (e) { avisar(e.message); }
+  }
+  let diario = $state(null);
+  $effect(() => { app.versaoDados; api("/api/ia/acoes").then((r) => (diario = r)).catch(() => {}); });
+  async function desfazer(a) {
+    try { await post(`/api/ia/acoes/${a.id}/desfazer`); avisar("Separadas de novo. Ela não junta mais essas duas."); dadosMudaram(); } catch (e) { avisar(e.message); }
   }
   const pct = (a, b) => (b ? Math.min(100, (a / b) * 100) : 0);
 </script>
@@ -62,6 +68,20 @@
           e.currentTarget.checked ? "Ler o texto das fotos: ligado" : "Ler o texto das fotos: desligado (o que já foi lido continua)")} />
         <div><b>Ler o texto dentro das fotos</b>
           <div class="meta">Prints, documentos, boletos, placas: buscar "boleto" ou "CPF" acha a foto, e na foto aberta dá para copiar o texto.</div></div>
+      </label>
+
+      <label class="linha-ia" style="margin-top:10px">
+        <input type="checkbox" checked={s.reforco_ligado} onchange={(e) => mudar({ reforco: e.currentTarget.checked },
+          e.currentTarget.checked ? "IA reforçada: ligada" : "IA reforçada: desligada (o que ela já leu continua guardado)")} />
+        <div><b>IA reforçada</b>
+          <div class="meta">Um segundo modelo, bem maior, olha as fotos junto com o primeiro: a busca e os itens acertam mais. Usa ~{tamanho(s.modelo_reforco.bytes)} de disco e ~4 GB de memória ao buscar.</div></div>
+      </label>
+
+      <label class="linha-ia" style="margin-top:10px">
+        <input type="checkbox" checked={s.sozinha} onchange={(e) => mudar({ sozinha: e.currentTarget.checked },
+          e.currentTarget.checked ? "A IA age sozinha quando tem certeza" : "A IA só pergunta, não junta ninguém sozinha")} />
+        <div><b>Agir sozinha quando tem certeza</b>
+          <div class="meta">Junta pessoas repetidas sem perguntar e anota tudo no diário abaixo, com botão para desfazer. Nunca mexe nas fotos.</div></div>
       </label>
 
       <h3>1. Modelos</h3>
@@ -115,6 +135,10 @@
           <div class="meta" style="margin-top:10px">Texto: {numero(t.feitas)} de {numero(t.total)} fotos lidas · {numero(t.com_texto)} com texto (prints e documentos)</div>
           <div class="progresso"><div style="width:{pct(t.feitas, t.total).toFixed(1)}%"></div></div>
         {/if}
+        {#if s.reforco_ligado}
+          <div class="meta" style="margin-top:10px">IA reforçada: {#if s.modelo_reforco.pronto}{numero(s.reforco.feitas)} de {numero(s.reforco.total)} fotos lidas{:else if s.download.rodando}baixando o modelo…{:else}o modelo ainda não baixou (começa sozinho com o app aberto) <button class="link-sutil" onclick={baixar}>Baixar agora</button>{/if}</div>
+          {#if s.modelo_reforco.pronto}<div class="progresso"><div style="width:{pct(s.reforco.feitas + s.reforco.erros, s.reforco.total).toFixed(1)}%"></div></div>{/if}
+        {/if}
         <p class="meta">Tudo o que a IA já leu fica guardado: fechar ou atualizar o app não apaga nada.</p>
         <div class="acoes" style="justify-content:flex-start">
           {#if f.feitas}<button class="btn" onclick={() => ir("explorar")}><Icone nome="busca" tamanho={18} />Experimentar a busca</button>{/if}
@@ -128,6 +152,18 @@
           <div class="meta">Bem mais rápido. Se der problema, desmarque: usa o processador.</div></div>
       </label>
     </div>
-    <p class="meta" style="margin-top:12px">Próxima parte da Etapa 7: <b>fotos quase iguais</b> (as mesmas fotos redimensionadas, do WhatsApp) em Cópias.</p>
+    {#if diario}
+      <div class="cartao ia-cartao" style="margin-top:16px">
+        <h3 style="margin-top:0">O que a IA fez sozinha</h3>
+        {#if diario.limiar_rosto !== diario.limiar_padrao}<p class="meta">Com as suas respostas, ela ficou {diario.limiar_rosto < diario.limiar_padrao ? "mais confiante" : "mais cuidadosa"} para reconhecer rostos.</p>{/if}
+        {#each diario.acoes as a (a.id)}
+          <div class="linha-diario">
+            {#each a.rostos as r (r)}<img src="/api/rostos/{r}/imagem" alt="" />{/each}
+            <div style="flex:1">Juntou {numero(a.quantos)} {a.quantos === 1 ? "rosto" : "rostos"} em <a href="#/pessoa/{a.pessoa_id}">{a.nome || "uma pessoa sem nome"}</a> <span class="meta">{a.feito_em.slice(0, 16)}</span></div>
+            <button class="btn sec pequeno" onclick={() => desfazer(a)}>Desfazer</button>
+          </div>
+        {:else}<p class="meta">Nada ainda. Quando ela juntar pessoas repetidas sem perguntar, aparece aqui.</p>{/each}
+      </div>
+    {/if}
   {/if}
 </div>
