@@ -4,14 +4,7 @@
   import { comPrevia } from "../lib/cache.js";
   import { api, apagar, patch, post, miniatura } from "../lib/api.js";
   import { app, apresentar, avisar, ir } from "../lib/estado.svelte.js";
-  import { numero, Prefs } from "../lib/util.js";
-  let avisoLigado = $state(!Prefs.ler("avisos.desligado", false));
-  function alternarAviso() {
-    avisoLigado = !avisoLigado;
-    Prefs.gravar("avisos.desligado", !avisoLigado);
-    avisar(avisoLigado ? "O app vai lembrar de “Neste dia” e das datas especiais ao abrir" : "Sem aviso ao abrir o app");
-  }
-
+  import { numero } from "../lib/util.js";
   const hoje = new Date().toLocaleDateString("sv-SE");
   let d = $state(null);
   let especiais = $state(null);        // diálogo "Datas especiais" aberto
@@ -36,6 +29,7 @@
   const TIPOS = { aniversario: "Aniversário", casamento: "Casamento", outro: "Outra data" };
 
   async function abrirEspeciais() { especiais = await api("/api/datas-especiais"); }
+  if (app.abrirDatas) { app.abrirDatas = false; abrirEspeciais(); }
   async function salvarEspecial() {
     try {
       await post("/api/datas-especiais", { ...novoEsp, dia: +novoEsp.dia, mes: +novoEsp.mes, ano: novoEsp.ano ? +novoEsp.ano : null });
@@ -57,8 +51,6 @@
   <div class="linha-topo">
     <h1>Momentos</h1>
     <div class="acoes" style="margin:0">
-      <button class="icone" class:desligado={!avisoLigado} onclick={alternarAviso}
-        title={avisoLigado ? "Aviso ao abrir o app: ligado (clique para desligar)" : "Aviso ao abrir o app: desligado (clique para ligar)"}><Icone nome="historia" /></button>
       <button class="btn sec" onclick={abrirEspeciais}><Icone nome="bolo" tamanho={18} />Datas especiais</button>
       <button class="btn sec" onclick={() => (periodo = { nome: "", inicio: "", fim: "" })}><Icone nome="periodo" tamanho={18} />Novo período da vida</button>
     </div>

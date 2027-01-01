@@ -1,8 +1,10 @@
 {
-  "versao": "0.17.1",
-  "tag": "v0.17.1",
+  "versao": "0.18.0",
+  "tag": "v0.18.0",
   "data": "2027-01-01",
   "notas": [
-    "Você escolhe se o app para ou continua com um jogo aberto: na barra de cima, em Ferramentas → Desempenho ou no ícone perto do relógio."
+    "Início: o app recebe você com a lembrança do dia, as datas chegando e as fotos recentes.",
+    "Histórias: lembranças em tela cheia, que passam sozinhas, com música baixinha.",
+    "Privacidade (em Ferramentas): a IA separa as fotos íntimas, e elas não aparecem no Início, nas histórias nem em Descobrir. Você confere e ela aprende."
   ]
 }

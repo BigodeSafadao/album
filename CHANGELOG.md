@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 0.18.0 — Início, histórias e privacidade
+
+- **Início**: saudação pela hora, lembrança do dia, histórias, datas especiais chegando e fotos dos últimos dias. É a tela que abre. A faixa
+  "Neste dia" de Fotos e o aviso ao abrir saíram, porque o Início faz esse papel.
+- **Histórias**: "Há 3 anos", últimas semanas, momentos sorteados do dia e o resumo de um ano, em tela cheia, uma atrás da outra, com uma barrinha
+  por foto e música. O sorteio muda a cada dia. As apresentações ganharam a própria foto embaçada no lugar das bordas pretas.
+- **Privacidade**: a IA dá uma nota de 0 a 100 a cada foto já lida. As suspeitas ficam fora do Início, das histórias, de Neste dia, de Descobrir
+  e das capas de momentos e coleções, e continuam em Fotos. Também ficam de fora o que ainda não foi lido, os vídeos e as pastas em que quase
+  tudo é íntimo. Em Ferramentas → Privacidade você confere (imagens embaçadas), e as respostas ensinam as parecidas.
+
 ## 0.17.1 — com jogo aberto, você escolhe
 
 - **Parar ou continuar** quando há um jogo ou programa pesado aberto, em qualquer modo (também em tela cheia). De fábrica, para.

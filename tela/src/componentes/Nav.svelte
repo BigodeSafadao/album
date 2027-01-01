@@ -4,6 +4,7 @@
   import { app } from "../lib/estado.svelte.js";
   import { Prefs } from "../lib/util.js";
   const itens = [
+    { tela: "inicio", ic: "inicio", nome: "Início" },
     { tela: "fotos", ic: "fotos", nome: "Fotos" },
     { tela: "explorar", ic: "explorar", nome: "Explorar", tambem: ["busca", "parecidas", "textos", "item", "colecao"] },
     { tela: "pessoas", ic: "pessoa", nome: "Pessoas", tambem: ["pessoa"] },
@@ -12,7 +13,7 @@
     { tela: "mapa", ic: "mapa", nome: "Mapa", tambem: ["lugar"] },
     { sep: true },
     { tela: "ferramentas", ic: "ferramentas", nome: "Ferramentas",
-      tambem: ["copias", "iguais", "backup", "limpeza", "sembackup", "ia", "recepcao", "desempenho", "datas", "celular", "bibliotecas"] },
+      tambem: ["copias", "iguais", "backup", "limpeza", "sembackup", "ia", "recepcao", "desempenho", "datas", "celular", "bibliotecas", "privacidade"] },
   ];
   const mais = [
     { tela: "arquivo", ic: "arquivar", nome: "Arquivo" },

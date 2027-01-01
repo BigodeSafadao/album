@@ -171,6 +171,7 @@ class Motor:
         self.enfileirar("gerar_miniaturas", {"quais": "fotos"}, prioridade=-1)
         self.enfileirar("quase_iguais", {}, prioridade=-2)
         if carregar_config(self.pastas).get("ia_ligada"):
+            self.enfileirar("privacidade", {}, prioridade=0)   # leve (só contas): não espera o jogo fechar
             self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
         self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-5)
         self.enfileirar("preparar_videos", {}, prioridade=-7)
@@ -478,9 +479,18 @@ class Motor:
                 self.enfileirar("rostos", {}, prioridade=-2)
             if ia.texto_ligado(config) and ia.texto_pronto(config):
                 self.enfileirar("texto", {}, prioridade=-4)
+            self.enfileirar("privacidade", {}, prioridade=-2)
             self.enfileirar("ia_sugestoes", {}, prioridade=-2)
             self.enfileirar("ia_reforco", {}, prioridade=-3)      # primeiro o que mais melhora a busca e os itens
             self.enfileirar("ia_partes", {}, prioridade=-3)
+        elif tipo == "privacidade":
+            from galeria import ia, privacidade
+            if privacidade.ligada(config) and (not config.get("ia_ligada") or not ia.modelo_pronto(config)):
+                return
+            resumo = privacidade.atualizar(con, config)
+            if resumo["mudou"]:
+                log.info("Privacidade: %d lidas, %d fora do Início", resumo["lidas"], resumo["fora"])
+                self.enfileirar("momentos", {}, prioridade=0)          # capas
         elif tipo == "ia_reforco":
             from galeria import ia
             if not config.get("ia_ligada") or not ia.reforco_pronto(config):
@@ -489,6 +499,7 @@ class Motor:
                                   parar=self._parada(pesada=True, cede=True), modelo=ia.CLIP2)
             if resumo["feitas"] or resumo["erros"]:
                 log.info("IA (modelo grande): %s", resumo)
+                self.enfileirar("privacidade", {}, prioridade=-2)
             self.enfileirar("ia_sugestoes", {}, prioridade=-3)
         elif tipo == "quase_iguais":
             from galeria import quase_iguais

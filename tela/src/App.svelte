@@ -32,7 +32,6 @@
   import Momento from "./telas/Momento.svelte";
   import Periodo from "./telas/Periodo.svelte";
   import Retrospectiva from "./telas/Retrospectiva.svelte";
-  import AvisoDoDia from "./componentes/AvisoDoDia.svelte";
   import Atualizacao from "./componentes/Atualizacao.svelte";
   import EscolherMusica from "./componentes/EscolherMusica.svelte";
   import NomesMusicas from "./componentes/NomesMusicas.svelte";
@@ -54,7 +53,8 @@
   import Textos from "./telas/Textos.svelte";
   import ExportarVideo from "./componentes/ExportarVideo.svelte";
   import Apresentacao from "./componentes/Apresentacao.svelte";
-  import NesteDia from "./componentes/NesteDia.svelte";
+  import Inicio from "./telas/Inicio.svelte";
+  import Privacidade from "./telas/Privacidade.svelte";
   import EscolherFotos from "./telas/EscolherFotos.svelte";
   import Favoritos from "./telas/Favoritos.svelte";
   import Lixeira from "./telas/Lixeira.svelte";
@@ -63,24 +63,23 @@
   import { comSelecao } from "./lib/selecao.js";
   import { digitando } from "./lib/util.js";
 
-  const TELAS = ["fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas",
+  const TELAS = ["inicio", "privacidade", "fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas",
                  "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
                  "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
                  "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao", "mapa", "lugar", "recepcao", "desempenho"];
   const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
                    periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas", item: "explorar" };
-  let alturaNesteDia = $state(0);   // sem o número: volta para a lista
 
   // Entrar num lugar de dentro desliza para um lado; voltar, para o outro; trocar de item do menu, sobe de leve.
   const DENTRO = new Set([...Object.keys(COM_ID), "busca", "parecidas", "textos", "colecao", "lugar", "copias", "iguais", "backup", "limpeza", "ia", "recepcao", "desempenho",
-                          "datas", "celular", "bibliotecas", "favoritos", "pastas", "marcadores"]);
+                          "datas", "celular", "bibliotecas", "privacidade", "favoritos", "pastas", "marcadores"]);
   const nivel = (t) => (t === "pasta" || t === "marcador" || t === "sembackup" ? 2 : DENTRO.has(t) ? 1 : 0);
   let sentido = $state("lado");
 
   function rotear() {
     const partes = location.hash.replace(/^#\/?/, "").split("/");
     if (partes[0] === "unidades") partes[0] = "bibliotecas";       // endereço antigo: as duas telas viraram "Meus HDs"
-    let tela = TELAS.includes(partes[0]) ? partes[0] : "fotos";
+    let tela = TELAS.includes(partes[0]) ? partes[0] : "inicio";
     const id = /^\d+$/.test(partes[1] || "") ? partes[1] : null;
     let caminho = "";
     try { caminho = decodeURIComponent(partes.slice(tela === "busca" || tela === "colecao" || tela === "lugar" ? 1 : 2).join("/")); } catch (e) {}
@@ -198,10 +197,11 @@
   <main data-sentido={sentido}>
     <!-- Fotos fica sempre montada (escondida nas outras telas) para não perder o lugar. -->
     <section class="tela" class:oculto={app.rota.tela !== "fotos"}>
-      <NesteDia bind:altura={alturaNesteDia} />
-      <Grade fonte="fotos" topo={alturaNesteDia} ativa={fotosAtiva} vazioTitulo="Nenhuma foto por aqui ainda"
+      <Grade fonte="fotos" ativa={fotosAtiva} vazioTitulo="Nenhuma foto por aqui ainda"
              vazioTexto={'Adicione as pastas com suas fotos e vídeos em <a href="#/bibliotecas">Meus HDs</a>. Elas aparecem aqui sozinhas, organizadas por data, enquanto o app lê.'} />
     </section>
+    {#if app.rota.tela === "inicio"}<section class="tela"><Inicio /></section>{/if}
+    {#if app.rota.tela === "privacidade"}<section class="tela"><Privacidade /></section>{/if}
     {#if app.rota.tela === "favoritos"}<section class="tela"><Favoritos /></section>{/if}
     {#if app.rota.tela === "arquivo"}<section class="tela"><Arquivo /></section>{/if}
     {#if app.rota.tela === "lixeira"}<section class="tela"><Lixeira /></section>{/if}
@@ -251,7 +251,6 @@
 {#if app.exportarVideo}<ExportarVideo />{/if}
 {#if app.escolherMusica}<EscolherMusica />{/if}
 {#if app.nomesMusicas}<NomesMusicas />{/if}
-<AvisoDoDia />
 <Atualizacao />
 {#if app.dialogo && app.dialogo.tipo === "pessoa"}<DialogoPessoa />{/if}
 {#if app.dialogo && app.dialogo.tipo === "item"}<DialogoItem />{/if}

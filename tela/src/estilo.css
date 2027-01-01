@@ -1158,3 +1158,24 @@ main[data-sentido="volta"] > .tela { animation-name: tela-volta; }
 @media (max-width: 900px) { .disco-topo, .pasta-disco { flex-wrap: wrap; } .disco .acoes { justify-content: flex-start; } }
 
 .com-jogo { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; }
+
+/* ---------------- v0.18.0: histórias ---------------- */
+.apresentacao .slide::before { content: ""; position: absolute; inset: -60px; background: var(--fundo, none) center/cover; filter: blur(46px) brightness(.42); }
+.apresentacao .slide img, .apresentacao .slide video { position: relative; }
+.apresentacao .slide { --fundo: none; }
+.apresentacao.historias { animation: surge-historia .4s cubic-bezier(.22,.8,.24,1); }
+@keyframes surge-historia { from { opacity: 0; transform: scale(.94); } }
+.topo-historia { position: absolute; z-index: 3; top: 0; left: 0; right: 0; padding: 18px 28px 60px; background: linear-gradient(rgba(0,0,0,.6), transparent); display: grid; grid-template-columns: 1fr auto; gap: 16px 12px; align-items: start; pointer-events: none; }
+.topo-historia .icone { color: #fff; pointer-events: auto; transition: opacity .3s; }
+.apresentacao.calma .topo-historia .icone { opacity: 0; }
+.tracos { grid-column: 1 / -1; display: flex; gap: 5px; }
+.tracos i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.3); overflow: hidden; }
+.tracos i.feito { background: #fff; }
+.tracos b { display: block; height: 100%; background: #fff; border-radius: 2px; transform-origin: left; animation: encher-traco linear forwards; }
+.tracos b.parado { animation-play-state: paused; }
+@keyframes encher-traco { from { transform: scaleX(0); } }
+.nome-historia { animation: chega-nome .6s cubic-bezier(.22,.8,.24,1); text-shadow: 0 1px 12px rgba(0,0,0,.6); }
+.nome-historia b { display: block; font-size: 28px; font-weight: 500; line-height: 1.2; }
+.nome-historia span { font-size: 15px; opacity: .88; }
+@keyframes chega-nome { from { opacity: 0; transform: translateX(-16px); } }
+[data-animacao="menos"] .apresentacao.historias, [data-animacao="menos"] .nome-historia { animation: none; }

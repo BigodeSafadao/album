@@ -3,7 +3,7 @@
 App pessoal para organizar fotos e vídeos de todos os HDs, no estilo Google Fotos, usando o Immich como referência.
 "Álbum" é um nome provisório (antes "AppFotos"; a pasta do projeto e a dos dados continuam com o nome antigo).
 
-**Versão atual:** 0.17.1 — menu enxuto, telas juntadas e animações, modos de desempenho e teste do PC, aprimorar fotos com IA, base para receber do celular pela internet, mapa e lugares, edição e colagem, vídeos que carregam até 100%, instalador completo (não precisa instalar o Python), atualização pela internet, segundo plano com ícone perto do relógio, e IA no próprio PC: busca por texto, pessoas, itens ensinados, coleções, texto dentro das fotos e fotos quase iguais. Próximo: escolher e ligar o caminho do celular ([docs/CELULAR.md](docs/CELULAR.md)). Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
+**Versão atual:** 0.18.0 — Início, histórias e privacidade, menu enxuto, telas juntadas e animações, modos de desempenho e teste do PC, aprimorar fotos com IA, base para receber do celular pela internet, mapa e lugares, edição e colagem, vídeos que carregam até 100%, instalador completo (não precisa instalar o Python), atualização pela internet, segundo plano com ícone perto do relógio, e IA no próprio PC: busca por texto, pessoas, itens ensinados, coleções, texto dentro das fotos e fotos quase iguais. Próximo: escolher e ligar o caminho do celular ([docs/CELULAR.md](docs/CELULAR.md)). Veja o [plano](docs/PLANO.md), as [regras](docs/REGRAS.md) e as [decisões](docs/DECISOES.md).
 
 ## Como abrir
 

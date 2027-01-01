@@ -20,7 +20,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from galeria.organizacao import FILTROS
+from galeria.organizacao import FILTROS, LIMPA
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 MOMENTAVEL = ("(m.origem = 'camera' OR (m.origem = 'desconhecida' AND m.origem_data IN ('exif', 'video', 'manual'))) "
               "AND m.data_local IS NOT NULL AND (m.confianca_data >= 40 OR m.origem_data = 'manual')")
 BASE_MOMENTOS = f"{FILTROS['fotos']} AND {MOMENTAVEL}"
+BASE_LIMPA = f"{BASE_MOMENTOS} AND {LIMPA}"       # sem as íntimas: o que o app mostra por conta própria
 
 INTERVALO_NOVO_EVENTO = timedelta(hours=5)   # mais que isso sem fotos: começa outro momento
 MINIMO_EVENTO = 8                            # fotos para virar momento num dia comum
@@ -165,8 +166,10 @@ def _agrupar(fotos: list[tuple]) -> list[Grupo]:
     return juntos
 
 
-def _capa(g: Grupo) -> int:
+def _capa(g: Grupo, limpas: set[int] | None = None) -> int:
     fotos = [f for f in g.fotos if f[3] != "video"] or g.fotos
+    if limpas is not None:                      # a capa nunca é uma íntima, se houver outra
+        fotos = [f for f in fotos if f[0] in limpas] or fotos
     favoritas = [f for f in fotos if f[2]]
     return (favoritas or [fotos[len(fotos) // 2]])[len(favoritas) // 2 if favoritas else 0][0]
 
@@ -176,6 +179,7 @@ def encontrar(con: sqlite3.Connection) -> list[dict]:
     especiais = [dict(r) for r in con.execute("SELECT * FROM datas_especiais")]
     cache_feriados: dict[int, dict[date, str]] = {}
     saida = []
+    limpas = {r[0] for r in con.execute(f"SELECT m.id FROM midias m WHERE {LIMPA}")}
     for g in _agrupar(_fotos(con)):
         dias = g.dias()
         anos = {d.year for d in dias}
@@ -221,7 +225,7 @@ def encontrar(con: sqlite3.Connection) -> list[dict]:
             tipo, titulo, ref = "evento", nome_do_intervalo(a, b), None
         else:
             tipo, titulo, ref = "evento", nome_do_dia(a), None
-        saida.append({"tipo": tipo, "titulo": titulo, "referencia": ref, "quantidade": n, "capa": _capa(g),
+        saida.append({"tipo": tipo, "titulo": titulo, "referencia": ref, "quantidade": n, "capa": _capa(g, limpas),
                       "inicio": g.inicio.isoformat(timespec="seconds"), "fim": g.fim.isoformat(timespec="seconds")})
     return saida
 
@@ -247,7 +251,7 @@ def atualizar(con: sqlite3.Connection) -> dict:
             usados.add(par["id"])
             capa = par["capa_midia_id"]
             capa_ok = capa and con.execute(
-                f"SELECT 1 FROM midias m WHERE m.id = ? AND {BASE_MOMENTOS} AND m.data_local BETWEEN ? AND ?",
+                f"SELECT 1 FROM midias m WHERE m.id = ? AND {BASE_LIMPA} AND m.data_local BETWEEN ? AND ?",
                 (capa, n["inicio"], n["fim"])).fetchone()
             valores = (n["tipo"], par["titulo"] if par["titulo_editado"] else n["titulo"], n["inicio"], n["fim"],
                        n["quantidade"], capa if capa_ok else n["capa"], n["referencia"])
@@ -299,7 +303,7 @@ def neste_dia(con: sqlite3.Connection, hoje: date, limite_por_ano: int = 40) -> 
         chaves = sorted({d.strftime("%m-%d") for d in dias})
         linhas = con.execute(
             f"""SELECT m.id, m.data_local, m.favorito, m.tipo FROM midias m
-                WHERE {BASE_MOMENTOS} AND substr(m.data_local, 6, 5) IN ({','.join('?' * len(chaves))})
+                WHERE {BASE_LIMPA} AND substr(m.data_local, 6, 5) IN ({','.join('?' * len(chaves))})
                 AND CAST(substr(m.data_local, 1, 4) AS INTEGER) < ? ORDER BY m.data_local""",
             (*chaves, hoje.year)).fetchall()
         por_ano: dict[int, list[tuple]] = {}
@@ -331,14 +335,14 @@ def neste_dia(con: sqlite3.Connection, hoje: date, limite_por_ano: int = 40) -> 
 def anos_com_fotos(con: sqlite3.Connection, minimo: int = 20) -> list[dict]:
     return [dict(r) for r in con.execute(
         f"""SELECT CAST(substr(m.data_local, 1, 4) AS INTEGER) AS ano, COUNT(*) AS total
-            FROM midias m WHERE {BASE_MOMENTOS} GROUP BY 1 HAVING COUNT(*) >= ? ORDER BY 1 DESC""", (minimo,))]
+            FROM midias m WHERE {BASE_LIMPA} GROUP BY 1 HAVING COUNT(*) >= ? ORDER BY 1 DESC""", (minimo,))]
 
 
 def retrospectiva(con: sqlite3.Connection, ano: int, tamanho: int = 40) -> dict:
     """As fotos que resumem o ano: as favoritas primeiro, um pouco de cada momento e de cada mês."""
     fotos = [(r["id"], _ler(r["data_local"]), r["favorito"], r["tipo"]) for r in con.execute(
         f"""SELECT m.id, m.data_local, m.favorito, m.tipo FROM midias m
-            WHERE {BASE_MOMENTOS} AND m.data_local >= ? AND m.data_local < ? ORDER BY m.data_local""",
+            WHERE {BASE_LIMPA} AND m.data_local >= ? AND m.data_local < ? ORDER BY m.data_local""",
         (f"{ano}-01-01", f"{ano + 1}-01-01"))]
     if not fotos:
         return {"ano": ano, "ids": [], "total": 0}

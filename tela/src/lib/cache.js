@@ -2,7 +2,7 @@
 // pessoas, os momentos. Ao abrir o app, aparece na hora; logo depois chega o atual e substitui o que mudou.
 // É só um atalho: se sumir (ou o usuário limpar o cache), o app busca tudo de novo normalmente.
 
-const NOME = "album-previa", LOJA = "respostas", VERSAO = "v1:";
+const NOME = "album-previa", LOJA = "respostas", VERSAO = "v2:";
 let bancoP = null;
 
 function banco() {

@@ -11,9 +11,10 @@
     try { segundo = await patch("/api/segundo-plano", corpo); } catch (e) { avisar(e.message); segundo = await api("/api/segundo-plano"); }
   }
   let copias = $state(null), backup = $state(null), limpeza = $state(null), musicas = $state(null);
-  let hds = $state(null);
+  let hds = $state(null), priv = $state(null);
   $effect(() => {
     app.versaoDados;
+    api("/api/privacidade").then((r) => (priv = r)).catch(() => {});
     api("/api/unidades").then((r) => (hds = r.filter((u) => u.bibliotecas))).catch(() => {});
     api("/api/iguais/resumo").then((r) => (iguais = r)).catch(() => {});
     api("/api/segundo-plano").then((r) => (segundo = r)).catch(() => {});
@@ -75,6 +76,10 @@
       <a class="ferramenta" href="#/datas">
         <div class="ic-f"><Icone nome="datas" tamanho={28} /></div>
         <div class="corpo-f"><h3>Revisar datas</h3><p>Fotos sem data confiável.</p>{#if app.revisar}<div class="destaque-f">{numero(app.revisar)} para revisar</div>{/if}</div>
+      </a>
+      <a class="ferramenta" href="#/privacidade">
+        <div class="ic-f"><Icone nome="verificar" tamanho={28} /></div>
+        <div class="corpo-f"><h3>Privacidade</h3><p>Fotos íntimas fora do Início e das histórias.</p>{#if priv && priv.situacao === "pronta"}{#if priv.conferir}<div class="destaque-f">{numero(priv.conferir)} para conferir</div>{:else}<div class="ok-f">Tudo conferido</div>{/if}{/if}</div>
       </a>
       <a class="ferramenta" href="#/limpeza">
         <div class="ic-f"><Icone nome="limpeza" tamanho={28} /></div>

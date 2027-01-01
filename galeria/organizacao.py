@@ -30,6 +30,9 @@ log = logging.getLogger(__name__)
 BASE = ("m.live_de IS NULL AND m.pilha_principal = 1 "
         "AND EXISTS (SELECT 1 FROM arquivos a WHERE a.midia_id = m.id AND a.backup_id IS NULL)")
 SEM_LIXEIRA = "m.na_lixeira_em IS NULL AND m.trancada = 0"
+# v0.18.0: pode aparecer sem você pedir (Início, histórias, Neste dia, Descobrir)? Não, se for íntima ou se a IA ainda não leu.
+# Sem nenhuma nota (IA desligada ou privacidade desligada), não há o que separar.
+LIMPA = ("(NOT EXISTS (SELECT 1 FROM privacidade) OR EXISTS (SELECT 1 FROM privacidade pv WHERE pv.midia_id = m.id AND pv.fora = 0))")
 
 FILTROS = {
     "fotos": f"{BASE} AND {SEM_LIXEIRA} AND m.arquivada = 0",

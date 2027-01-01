@@ -41,7 +41,7 @@ from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
-from galeria import rotas_v14, rotas_v15
+from galeria import rotas_v14, rotas_v15, rotas_v18
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -3034,13 +3034,14 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def colecoes():
         """As coleções que a IA montou. Devolve o que já está pronto e, se algo mudou, refaz em segundo plano."""
         config = carregar_config(estado().pastas)
-        prontas = consultar("""SELECT c.nome, c.frase, c.fotos, c.capa FROM ia_colecoes c JOIN midias m ON m.id = c.capa
-                               WHERE m.na_lixeira_em IS NULL AND m.trancada = 0 ORDER BY c.posicao""")
+        prontas = consultar(f"""SELECT c.nome, c.frase, c.fotos, c.capa FROM ia_colecoes c JOIN midias m ON m.id = c.capa
+                               WHERE m.na_lixeira_em IS NULL AND m.trancada = 0 AND {organizacao.LIMPA} ORDER BY c.posicao""")
         if config.get("ia_ligada") and ia.modelo_pronto(config) and not ia_estado.get("colecoes_rodando"):
             e = estado()
             with e.trava:
                 marca = (len(ia.INDICE.carregar(e.con)[0]) // 200, len(ia.INDICE2.carregar(e.con)[0]) // 1000,
-                         len(detalhes_mod.PARTES_NA_MEMORIA.carregar(e.con)[0]) // 1000, ia.reforco_pronto(config))
+                         len(detalhes_mod.PARTES_NA_MEMORIA.carregar(e.con)[0]) // 1000, ia.reforco_pronto(config),
+                         e.con.execute("SELECT COUNT(*), SUM(fora) FROM privacidade").fetchone()[:])
             if marca != ia_estado.get("colecoes_marca"):
                 ia_estado["colecoes_rodando"] = True
                 threading.Thread(target=refazer_colecoes, args=(config, marca), name="ia-colecoes", daemon=True).start()
@@ -3061,7 +3062,11 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                     continue
                 ids = so_visiveis(resultados_ia("colecao:" + frase))
                 if len(ids) >= 8:
-                    achadas.append((nome, frase, len(ids), ids[0]))
+                    limpas = {r["id"] for r in consultar(f"SELECT m.id FROM midias m WHERE {organizacao.LIMPA} AND m.id IN (SELECT value FROM json_each(?))",
+                                                         (json.dumps(ids),))}
+                    capa = next((i for i in ids if i in limpas), None)          # a capa nunca é uma íntima
+                    if capa is not None:
+                        achadas.append((nome, frase, len(ids), capa))
             achadas.sort(key=lambda c: -c[2])
 
             def gravar(con):
@@ -3693,7 +3698,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         filtro, params = fonte_ou_erro("fotos")
         linhas = consultar(
             f"""SELECT m.id, m.data_local, m.largura, m.altura, m.tipo, m.duracao_ms, m.cor_media, m.favorito
-                FROM midias m WHERE {filtro} AND m.miniatura_status = 'ok'
+                FROM midias m WHERE {filtro} AND m.miniatura_status = 'ok' AND {organizacao.LIMPA}
                 ORDER BY (((((m.id * 2654435761) % 4294967296) | ?) - (((m.id * 2654435761) % 4294967296) & ?))
                           * 2246822519) % 4294967296, m.id LIMIT ? OFFSET ?""",
             (*params, semente, semente, n + 1, inicio))
@@ -3764,6 +3769,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                                     registrar_importados=registrar_importados, destino_importacao=destino_importacao)
     rotas_v14.registrar(app, ferramentas_v14)
     rotas_v15.registrar(app, ferramentas_v14)
+    rotas_v18.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):

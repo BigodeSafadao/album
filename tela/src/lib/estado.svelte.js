@@ -20,6 +20,7 @@ export const app = $state({
   apresentacao: null,   // { itens: [[id, video, w, h, dur]], titulo, subtitulo } — apresentação de slides aberta
   zoom: { nivel: 2, max: 4 },
   editor: null,         // { id, nome } — edição de foto aberta
+  abrirDatas: false,    // Início → Momentos já com a janela "Datas especiais"
   colagem: null,        // { ids } — colagem aberta
   irNoMapa: null,       // { lat, lon } — abrir o mapa neste ponto
   versaoDados: 0,       // muda quando você organiza algo: as grades pedem tudo de novo
