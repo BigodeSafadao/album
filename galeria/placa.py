@@ -4,7 +4,7 @@ Nenhuma IA vai para a placa no escuro. Na primeira vez, cada modelo roda nos doi
 - se a placa não der a mesma resposta do processador, não serve (algumas devolvem lixo sem dar erro);
 - se não for mais rápida, também não.
 O resultado fica guardado e só é medido de novo se você trocar de placa, de driver de IA ou de modelo.
-Com jogo aberto, o modelo volta para o processador, porque a placa é a mesma que desenha o jogo.
+Com um jogo em tela cheia, o modelo volta para o processador, porque a placa é a mesma que desenha o jogo.
 """
 
 from __future__ import annotations
@@ -98,6 +98,7 @@ class Placa:
         self.medidas: dict[str, dict] = {}
         self.trava = threading.RLock()
         self.abrir = _abrir
+        self._visto = (0.0, False)
 
     def carregar(self, arquivo: Path) -> None:
         self.arquivo = arquivo
@@ -123,10 +124,17 @@ class Placa:
         except Exception:  # noqa: BLE001
             return False
 
-    @staticmethod
-    def livre() -> bool:
-        """Sem jogo nem programa pesado aberto."""
-        return not DESEMPENHO.pesado()
+    def livre(self) -> bool:
+        """Pode usar a placa agora? Com programa pesado aberto, só se você escolheu "Continuar" e ele não está em tela cheia
+        (o jogo em tela cheia desenha com a mesma placa)."""
+        if not DESEMPENHO.pesado():
+            return True
+        if not DESEMPENHO.continuar:
+            return False
+        if time.time() - self._visto[0] > 3:
+            from galeria.sistema import janela_em_tela_cheia
+            self._visto = (time.time(), janela_em_tela_cheia())
+        return not self._visto[1]
 
     @staticmethod
     def chave(arquivo: Path) -> str:

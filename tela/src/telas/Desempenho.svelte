@@ -129,7 +129,7 @@
             {/each}
           </ul>
           <div class="placa-pe"><button class="btn sec" disabled={placa.medindo} onclick={medirPlaca}><Icone nome="recomecar" tamanho={18} />{placa.medindo ? "Testando…" : "Testar de novo"}</button>
-            <span class="meta">{placa.medindo && s.espera === "jogo" ? "O teste começa quando o jogo fechar." : "Com jogo aberto, as IAs ficam no processador para não tirar desempenho do jogo."}</span></div>
+            <span class="meta">{placa.medindo && !placa.livre ? "O teste começa quando o jogo fechar, ou se você escolher Continuar ali em cima." : "Com um jogo em tela cheia, as IAs voltam para o processador."}</span></div>
         {/if}
       </section>
     {/if}

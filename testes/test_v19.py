@@ -89,6 +89,20 @@ def test_sem_medida_e_com_jogo_nao_mede(p, monkeypatch):
     assert not placa.Sessao(arquivo, [(1, 3, 16, 16)]).na_placa and novo.medida(arquivo) is None
 
 
+def test_jogo_em_janela_com_continuar_pode_usar(p, monkeypatch):
+    from galeria import sistema
+    novo, _ = p
+    cheia = {"v": False}
+    monkeypatch.setattr(sistema, "janela_em_tela_cheia", lambda: cheia["v"])
+    monkeypatch.setattr(DESEMPENHO, "_pausado", True)
+    monkeypatch.setattr(DESEMPENHO, "continuar", False)
+    assert not novo.livre()
+    monkeypatch.setattr(DESEMPENHO, "continuar", True)
+    assert novo.livre()
+    cheia["v"], novo._visto = True, (0.0, False)
+    assert not novo.livre()
+
+
 def test_tamanhos_que_mudam_ficam_livres():
     assert placa._dimensoes_fixas(_Entrada, [(1, 3, 32, 64), (1, 3, 64, 64)]) == {"lote": 1, "w": 64}
 
@@ -104,6 +118,7 @@ def test_frases():
     assert e(_cena(lugar="na praia", coisa="Um cachorro", luz="ao pôr do sol"), "Ana e João", "Ubatuba")[0] == "Ana e João com um cachorro na praia ao pôr do sol, em Ubatuba"
     assert e(_cena(coisa="Uma moto", lugar="na estrada"), None, None) == ("Uma moto na estrada", ["moto", "estrada"])
     assert e(_cena(tipo="Página de mangá", coisa="Um gato"), None, "Campinas") == ("Página de mangá", ["manga"])
+    assert e(_cena(lugar="na academia"), None, None, True)[0] == "Vídeo na academia" and e(_cena(momento="num casamento"), None, None)[0] == "Foto num casamento"
     assert e(_cena(tipo="Meme"), "Ana", None)[0] == "Ana"                       # alguém com nome: é foto, não meme
     assert e({}, None, "Campinas")[0] == "Foto tirada em Campinas" and e({}, None, None) == (None, [])
     assert e(_cena(lugar="num churrasco", coisa="Carne na churrasqueira"), "Ana", None)[0] == "Ana num churrasco"
@@ -112,6 +127,7 @@ def test_frases():
 def test_quem():
     q = legenda.quem
     assert q(["Wesley", "Ana"], 0, "wesley") == "Você e Ana" and q(["Ana", "Wesley Silva"], 2, "Wesley") == "Você, Ana e mais duas pessoas"
+    assert q(["Ana", "EU - Wesley"], 0, "") == "Você e Ana" and q(["Eugênia"], 0, "Wesley") == "Eugênia"
     assert q([], 1) == "Uma pessoa" and q([], 3) == "Três pessoas" and q([], 14) == "Um grupo de 14 pessoas" and q([], 0) is None
 
 

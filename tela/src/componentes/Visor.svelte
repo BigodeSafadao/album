@@ -69,6 +69,10 @@
     try { await apagar(`/api/midias/${id}/frase`); avisar("Legenda tirada. Você pode escrever a sua."); }
     catch (e) { frase = antes; avisar(e.message); }
   }
+  async function naoEhIntima() {
+    try { await post("/api/privacidade/responder", { ids: [det.id], sim: false }); frase = await api(`/api/midias/${det.id}/frase`); avisar("Anotado. Isso também ensina a IA com as parecidas."); }
+    catch (e) { avisar(e.message); }
+  }
   const pedirFrase = async () => { try { frase = await post(`/api/midias/${det.id}/frase`); } catch (e) { avisar(e.message); } };
   let infoAberta = $state(Prefs.ler("info", false));
   let menu = $state(false);
@@ -715,7 +719,9 @@
           {:else if frase && frase.motivo === "negada"}
             <div class="item" style="padding-bottom:0"><button class="link-ia" onclick={pedirFrase}><Icone nome="ia" tamanho={16} />Mostrar a legenda da IA de novo</button></div>
           {:else if frase && frase.motivo === "preparando"}
-            <div class="item sub" style="padding-bottom:0">A IA ainda não leu esta foto. A legenda aparece depois.</div>
+            <div class="item sub" style="padding-bottom:0">A IA ainda não leu {det.tipo === "video" ? "este vídeo" : "esta foto"}. A legenda aparece depois.</div>
+          {:else if frase && frase.motivo === "intima" && tela !== "trancada"}
+            <div class="item sub" style="padding-bottom:0"><div>Sem legenda: a IA acha que pode ser íntima. <button class="link-ia" style="margin:0" onclick={naoEhIntima}>Não é íntima</button></div></div>
           {/if}
           <div class="item"><div class="txt" style="width:100%">
             <textarea class="descricao" placeholder="Adicionar uma descrição" bind:value={descricao} onblur={salvarDescricao}

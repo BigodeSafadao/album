@@ -269,10 +269,10 @@ POR_EXTENSO = {1: "uma", 2: "duas", 3: "três", 4: "quatro", 5: "cinco", 6: "sei
 
 def quem(nomes: list[str], sem_nome: int, eu: str = "") -> str | None:
     """Os nomes que você deu, na ordem em que aparecem. O seu vira "Você"."""
-    primeiro = lambda n: ia.limpar_texto(n).split(" ")[0]  # noqa: E731
+    partes = lambda n: ia.limpar_texto(n.replace("-", " ")).split()  # noqa: E731
     eu = ia.limpar_texto(eu)
     lista = list(dict.fromkeys(nomes))
-    sou = next((n for n in lista if eu and (ia.limpar_texto(n) == eu or primeiro(n) == eu)), None)
+    sou = next((n for n in lista if "eu" in partes(n) or (eu and (ia.limpar_texto(n) == eu or partes(n)[:1] == [eu]))), None)
     if sou:
         lista = ["Você"] + [n for n in lista if n != sou]
     if lista:
@@ -291,6 +291,7 @@ def escrever(cena: dict | None, gente: str | None, cidade: str | None, video: bo
     tipo = cena.get("tipo")
     if tipo and not (gente and not gente.endswith(("pessoa", "pessoas"))):      # com alguém que você nomeou, é foto
         return tipo[0], [tipo[2]]
+    midia = "Vídeo" if video else "Foto"
     lugar, coisa, momento, luz = (cena.get(k) for k in ("lugar", "coisa", "momento", "luz"))
     partes, usados = [], set()
     if gente:
@@ -306,10 +307,10 @@ def escrever(cena: dict | None, gente: str | None, cidade: str | None, video: bo
             partes.append(lugar[0])
             usados.add(lugar[2])
     elif momento:
-        partes.append("Registro " + momento[0] if momento[0].startswith("num") else "Alguém " + momento[0])
+        partes.append(f"{midia} {momento[0]}" if momento[0].startswith(("num", "no ", "à ")) else "Alguém " + momento[0])
         usados.add(momento[2])
     elif lugar:
-        partes.append("Registro " + lugar[0])
+        partes.append(f"{midia} {lugar[0]}")
         usados.add(lugar[2])
     if luz and (partes or cidade):
         partes.append(luz[0])

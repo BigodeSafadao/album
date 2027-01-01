@@ -1,10 +1,9 @@
 {
-  "versao": "0.19.0",
-  "tag": "v0.19.0",
+  "versao": "0.19.1",
+  "tag": "v0.19.1",
   "data": "2027-01-01",
   "notas": [
-    "Legenda: a IA descreve a foto em português, no painel de informações.",
-    "Pessoas: linha do tempo com o rosto, a idade e as fotos de cada ano.",
-    "Placa de vídeo nas IAs, só onde ela é mais rápida e acerta."
+    "Placa de vídeo: também trabalha com jogo em janela, se você escolher Continuar.",
+    "Legendas com frases mais naturais, e um botão Não é íntima quando a IA desconfia à toa."
   ]
 }

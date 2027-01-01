@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 0.19.1 — ajustes das legendas e da placa
+
+- Com um jogo em janela e a opção "Continuar", as IAs também usam a placa de vídeo. Só em tela cheia elas voltam para o processador.
+- Legendas: frases mais naturais, "Você" também para quem se chama "Eu" em Pessoas, e "Não é íntima" quando a IA desconfia à toa.
+
 ## 0.19.0 — legendas, linha do tempo das pessoas e placa de vídeo nas IAs
 
 - **Legenda**: no painel de informações (i), uma frase em português com quem aparece (os nomes que você deu; o seu vira "Você"), o que há na
