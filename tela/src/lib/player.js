@@ -1,4 +1,7 @@
-// Player dos vídeos que o navegador não toca direto (ex.: MKV com HEVC, como os episódios de anime).
+// O player de todos os vídeos do app. Ele toca de três jeitos:
+//   direto — o navegador entende o arquivo; o app lê tudo do HD para a memória (até 100%);
+//   hls    — o app prepara o vídeo em pedaços, na velocidade máxima (até 100%), e dá para pular na hora;
+//   vivo   — sem espaço no disco para guardar os pedaços: prepara só um pouco à frente (o jeito antigo).
 // O app prepara o vídeo "ao vivo", a partir do ponto que você escolhe: por isso a barra de tempo
 // é nossa (o navegador não sabe a duração de um vídeo que ainda está sendo preparado).
 import { api, post } from "./api.js";
@@ -42,6 +45,9 @@ const tempo = (s) => duracao(Math.max(0, s) * 1000);
 export async function criarPlayer(caixa, id, op = {}) {
   const f = await api(`/api/midias/${id}/faixas`);
   const D = f.duracao || 0;
+  const hevcOk = () => !hevcNaoToca && suportaHevc(f.video.bits);
+  let jeito = f.direto && (f.copiar !== "hevc" || !f.direto.endsWith("/original") || hevcOk()) ? "direto" : "hls";
+  let Hls = null, hls = null, sessao = null, trecho = null, carga = null, pedido = 0, relogioCarga = 0, trocando = false;
   let modo = f.copiar === "h264" || (f.copiar === "hevc" && !hevcNaoToca && suportaHevc(f.video.bits)) ? "copiar" : "converter";
   let audio = f.audio_padrao;
   let legenda = Prefs.ler("legendas", true) ? f.legenda_padrao : null;
@@ -54,14 +60,16 @@ export async function criarPlayer(caixa, id, op = {}) {
     <div class="legenda-tela"></div>
     <div class="carregando"><div class="girando"></div><div class="txt"></div></div>
     <div class="controles">
-      <div class="linha-tempo"><div class="trilho"><div class="buffer"></div><div class="feito"></div></div><div class="bolinha"></div><div class="balao"></div></div>
+      <div class="linha-tempo"><div class="trilho"><div class="partes"></div><div class="feito"></div></div><div class="bolinha"></div><div class="balao"></div></div>
       <div class="botoes">
         <button data-a="play" title="Tocar/pausar (Espaço)">${svg("pausa")}</button>
-        <button data-a="volta" title="Voltar 10 s (J)">${svg("recomecar", 22)}</button>
+        <button data-a="volta" class="pular volta" title="Voltar 10 segundos (J)">${svg("pular", 28)}<span>10</span></button>
+        <button data-a="avanca" class="pular" title="Avançar 10 segundos (L)">${svg("pular", 28)}<span>10</span></button>
         <button data-a="mudo" title="Som (M)">${svg("volume")}</button>
         <input class="vol" type="range" min="0" max="1" step="0.05" title="Volume" />
         <span class="vol-num" title="Volume"></span>
         <span class="tempo"></span>
+        <span class="carga" title="Quanto do vídeo já está carregado"></span>
         <span class="espaco"></span>
         <button data-a="seguinte" class="seguinte" title="Próximo episódio">${svg("seguinte")}<span></span></button>
         <button data-a="audio" title="Idioma do áudio">${svg("audio")}</button>
@@ -73,7 +81,7 @@ export async function criarPlayer(caixa, id, op = {}) {
   caixa.appendChild(el);
   const $ = (s) => el.querySelector(s);
   const v = $("video"), tela = $(".legenda-tela"), carregando = $(".carregando"), menuEl = $(".menu-player");
-  const feito = $(".feito"), buffer = $(".buffer"), bolinha = $(".bolinha"), balao = $(".balao"), trilho = $(".linha-tempo");
+  const feito = $(".feito"), partes = $(".partes"), textoCarga = $(".carga"), bolinha = $(".bolinha"), balao = $(".balao"), trilho = $(".linha-tempo");
   v.poster = op.poster || "";
   v.volume = Prefs.ler("volume", 1);
   v.muted = Prefs.ler("mudo", false);
@@ -93,9 +101,87 @@ export async function criarPlayer(caixa, id, op = {}) {
   const agora = () => offset + (v.currentTime || 0);
   const url = (t) => `/api/midias/${id}/assistir?t=${t.toFixed(2)}&modo=${modo}${audio != null ? "&audio=" + audio : ""}`;
 
-  function carregar(t) {
+  // ------------------------------------------------------------------ ir para um ponto do vídeo
+
+  async function carregar(t) {
     t = Math.min(Math.max(0, t), Math.max(0, D - 1));
-    offset = t;
+    const meu = ++pedido;
+    if (jeito === "direto") {
+      if (!v.getAttribute("src")) {
+        offset = 0;
+        carregando.classList.add("ver");
+        v.src = f.direto;
+        if (t > 0) v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true });
+        post(`/api/midias/${id}/carregar`, { modo: "direto" }).then((c) => { if (!destruido && jeito === "direto") { sessao = c.chave; carga = c; vigiarCarga(); } }).catch(() => {});
+      } else v.currentTime = t;
+      v.play().catch(() => {});
+      desenhar(t);
+      return;
+    }
+    if (jeito === "vivo") return aoVivo(t);
+    // Dentro do trecho que está tocando e já carregado: pula na hora.
+    if (hls && trecho && !trocando && t >= trecho.inicio && t < offset + sabido - 0.5) { v.currentTime = t - offset; v.play().catch(() => {}); desenhar(t); return; }
+    trocando = true; alvo = t;
+    carregando.classList.add("ver");
+    carregando.querySelector(".txt").textContent = modo === "converter" ? "Preparando o vídeo…" : "Carregando…";
+    desenhar(t);
+    try {
+      if (!Hls) Hls = (await import("hls.js/light")).default;
+      if (!Hls.isSupported()) { jeito = "vivo"; trocando = false; return aoVivo(t); }
+      const s = await post(`/api/midias/${id}/carregar`, { modo, audio, t });
+      if (destruido || meu !== pedido) return;
+      sessao = s.chave; vigiarCarga();
+      if (hls && trecho && trecho.lista === s.lista && t < offset + sabido - 0.5) { trecho = s; trocando = false; v.currentTime = Math.max(0, t - offset); v.play().catch(() => {}); return; }
+      if (hls) hls.destroy();
+      trecho = s; offset = s.inicio; sabido = 0;
+      hls = new Hls({ startPosition: Math.max(0, t - offset), maxBufferLength: 60, maxMaxBufferLength: 120, backBufferLength: 60,
+                      liveDurationInfinity: false, liveSyncDurationCount: 1, liveMaxLatencyDurationCount: Infinity, enableWorker: true });
+      hls.on(Hls.Events.ERROR, (_, e) => {
+        if (!e.fatal) return;
+        if (e.type === Hls.ErrorTypes.MEDIA_ERROR && !hls.recuperou) { hls.recuperou = true; hls.recoverMediaError(); return; }
+        falhou();
+      });
+      // Até onde o navegador já conhece (a lista cresce enquanto o vídeo carrega).
+      hls.on(Hls.Events.LEVEL_UPDATED, (_, e) => { sabido = e.details.edge; });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+      hls.loadSource(s.lista);
+      hls.attachMedia(v);
+      trocando = false;
+    } catch (e) {
+      if (destruido || meu !== pedido) return;
+      trocando = false;
+      if (e.status === 507) { jeito = "vivo"; op.avisar && op.avisar("Pouco espaço livre no disco: o vídeo toca, mas não carrega inteiro."); return aoVivo(t); }
+      falhou();
+    }
+  }
+  let alvo = 0, sabido = 0;
+
+  // De segundo em segundo: quanto já carregou (e avisa o app que tem vídeo tocando, para a IA esperar).
+  async function vigiarCarga() {
+    clearTimeout(relogioCarga);
+    if (destruido || !sessao) return;
+    const chave = sessao;
+    try {
+      const c = await api(`/api/assistir/${chave}/estado?tocando=${!v.paused || !c_completo()}`);
+      if (destruido || chave !== sessao) return;
+      carga = c;
+      if (trecho && c.trechos) { const t = c.trechos.find((x) => x[0] === trecho.trecho); if (t) trecho.ate = t[2]; }
+      desenharCarga();
+    } catch (e) {}
+    relogioCarga = setTimeout(vigiarCarga, carga && carga.completo ? 8000 : 700);
+  }
+  const c_completo = () => !!(carga && carga.completo);
+
+  function desenharCarga() {
+    if (!carga) return;
+    partes.innerHTML = carga.partes.map(([a, b]) => `<div class="buffer" style="left:${a * 100}%;width:${(carga.completo ? 1 : b) * 100 - a * 100}%"></div>`).join("");
+    const pct = carga.completo ? 100 : Math.min(99, Math.floor(carga.fracao * 100));
+    textoCarga.textContent = carga.erro && !carga.completo ? "" : carga.completo ? "100% carregado" : `Carregando ${pct}%`;
+    textoCarga.classList.toggle("pronta", carga.completo);
+  }
+
+  function aoVivo(t) {
+    offset = t; sessao = null; textoCarga.textContent = "";
     carregando.classList.add("ver");
     carregando.querySelector(".txt").textContent = modo === "converter" ? "Preparando o vídeo…" : "";
     v.src = url(t);
@@ -107,9 +193,11 @@ export async function criarPlayer(caixa, id, op = {}) {
     const p = D ? Math.min(1, t / D) : 0;
     feito.style.width = p * 100 + "%";
     bolinha.style.left = p * 100 + "%";
-    let fim = offset;
-    try { if (v.buffered.length) fim = offset + v.buffered.end(v.buffered.length - 1); } catch (e) {}
-    buffer.style.width = (D ? Math.min(1, fim / D) : 0) * 100 + "%";
+    if (jeito === "vivo") {
+      let fim = offset;
+      try { if (v.buffered.length) fim = offset + v.buffered.end(v.buffered.length - 1); } catch (e) {}
+      partes.innerHTML = `<div class="buffer" style="width:${(D ? Math.min(1, fim / D) : 0) * 100}%"></div>`;
+    }
     $(".tempo").textContent = `${tempo(t)} / ${tempo(D)}`;
     if (cues.length) {
       const txt = cues.filter((c) => c.a <= t && t < c.b).map((c) => c.txt).join("\n");
@@ -119,7 +207,7 @@ export async function criarPlayer(caixa, id, op = {}) {
 
   function laco() {
     if (destruido) return;
-    if (!arrastando) desenhar();
+    if (!arrastando) desenhar(trocando ? alvo : agora());
     animacao = requestAnimationFrame(laco);
   }
   animacao = requestAnimationFrame(laco);
@@ -145,10 +233,11 @@ export async function criarPlayer(caixa, id, op = {}) {
   v.addEventListener("pause", () => { $('[data-a="play"]').innerHTML = svg("play"); });
   v.addEventListener("loadeddata", () => {
     // HEVC que o Windows não decodifica às vezes "toca" só o som, com a imagem preta.
-    if (modo === "copiar" && f.copiar === "hevc" && !v.videoWidth) falhou();
+    if ((modo === "copiar" || jeito === "direto") && f.copiar === "hevc" && !v.videoWidth) falhou();
   });
-  v.addEventListener("error", () => { if (v.getAttribute("src")) falhou(); });
+  v.addEventListener("error", () => { if (v.getAttribute("src") && !hls) falhou(); });
   v.addEventListener("timeupdate", () => {
+    if (trocando) return;
     const t = agora();
     if (Math.abs(t - ultimoSalvo) >= 5) {
       ultimoSalvo = t;
@@ -156,7 +245,10 @@ export async function criarPlayer(caixa, id, op = {}) {
     }
   });
   v.addEventListener("ended", () => {
-    if (D && agora() < D - 3) return;          // o trecho preparado acabou antes (raro): ignora
+    if (D && agora() < D - 3) {                // acabou o trecho, não o vídeo: segue no próximo
+      if (jeito === "hls" && !trocando) carregar(agora() + 0.05);
+      return;
+    }
     Prefs.gravar("pos." + id, null);
     op.aoTerminar && op.aoTerminar();
   });
@@ -165,10 +257,20 @@ export async function criarPlayer(caixa, id, op = {}) {
 
   function falhou() {
     if (destruido) return;
+    const onde = trocando ? alvo : agora();
+    if (jeito === "direto") {                  // o navegador não tocou o arquivo: o app prepara
+      jeito = "hls"; sessao = null; carga = null;
+      if (f.copiar === "hevc") { hevcNaoToca = true; modo = "converter"; }
+      v.removeAttribute("src");
+      carregar(onde);
+      return;
+    }
+    if (hls) { hls.destroy(); hls = null; trecho = null; }
+    trocando = false;
     if (modo === "copiar") {
       if (f.copiar === "hevc") hevcNaoToca = true;
       modo = "converter";
-      carregar(agora());
+      carregar(onde);
       return;
     }
     destruir();
@@ -214,6 +316,16 @@ export async function criarPlayer(caixa, id, op = {}) {
     menuEl.classList.add("ver");
   }
 
+  let somaPulos = 0, relogioPulo = 0;
+  function pular(s) {                            // vários cliques seguidos somam: 3 cliques = 30 s
+    const base = trocando ? alvo : agora();
+    if (jeito !== "hls" || (trecho && base + s >= trecho.inicio && base + s < trecho.ate - 0.5 && !trocando)) { carregar(base + s); return; }
+    somaPulos += s;
+    clearTimeout(relogioPulo);
+    desenhar(Math.max(0, base + somaPulos));
+    relogioPulo = setTimeout(() => { const n = somaPulos; somaPulos = 0; carregar(base + n); }, 250);
+  }
+
   function telaCheia() {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else el.requestFullscreen().catch(() => {});
@@ -234,13 +346,19 @@ export async function criarPlayer(caixa, id, op = {}) {
     if (!a) return fecharMenu();
     const acao = a.dataset.a;
     if (acao === "play") { if (v.paused) v.play(); else v.pause(); }
-    else if (acao === "volta") carregar(agora() - 10);
+    else if (acao === "volta") pular(-10);
+    else if (acao === "avanca") pular(10);
     else if (acao === "mudo") mudo();
     else if (acao === "tela") telaCheia();
     else if (acao === "seguinte") op.aoSeguinte && op.aoSeguinte();
     else if (acao === "audio") {
       abrirMenu("Áudio", f.audios.map((x) => ({ nome: x.nome + (x.canais ? ` (${x.canais})` : ""), valor: x.indice })), audio,
-        (i) => { if (i !== audio) { audio = i; carregar(agora()); } });
+        (i) => { if (i === audio) return;
+          const onde = agora();
+          audio = i;
+          if (jeito === "direto") { jeito = "hls"; sessao = null; v.removeAttribute("src"); }
+          if (hls) { hls.destroy(); hls = null; trecho = null; }
+          carregar(onde); });
     } else if (acao === "legenda") {
       abrirMenu("Legendas", [{ nome: "Desligadas", valor: null },
         ...f.legendas.filter((x) => x.texto).map((x) => ({ nome: x.nome + (x.forcada ? " (só falas estrangeiras)" : ""), valor: x.indice }))],
@@ -257,6 +375,8 @@ export async function criarPlayer(caixa, id, op = {}) {
     if (destruido) return;
     destruido = true;
     cancelAnimationFrame(animacao);
+    clearTimeout(relogioCarga); clearTimeout(relogioPulo);
+    if (hls) { hls.destroy(); hls = null; }
     document.removeEventListener("fullscreenchange", aoMudarTela);
     if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
     v.removeAttribute("src");
@@ -276,7 +396,7 @@ export async function criarPlayer(caixa, id, op = {}) {
   return {
     video: v, destruir, telaCheia,
     alternar: () => { if (v.paused) v.play(); else v.pause(); },
-    pular: (s) => carregar(agora() + s),
+    pular,
     mudo: () => mudo(),
     legendas: () => { const l = f.legendas.find((x) => x.texto); usarLegenda(legenda != null ? null : (f.legenda_padrao ?? (l ? l.indice : null))); },
   };

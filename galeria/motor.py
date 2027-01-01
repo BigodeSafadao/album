@@ -94,6 +94,9 @@ class Motor:
         self._codificadores: set[str] | None = None
         self._tela_cheia = (0.0, False)
         self.esperando_tela_cheia = False
+        self._assistindo_ate = 0.0           # v0.14.0: vídeo aberto no app = o trabalho pesado espera
+        self.acordar_lugares = threading.Event()
+        self.lugares_internet: bool | None = None
 
         with self.trava:
             # Regra 7: tarefas que estavam rodando quando o app fechou voltam para a fila.
@@ -113,7 +116,8 @@ class Motor:
         self.enfileirar("processar_pendentes", {})
         self._enfileirar_etapa2()
         self.enfileirar("lixeira_automatica", {}, prioridade=-3)
-        for alvo, nome in ((self._laco_trabalho, "motor-trabalho"), (self._laco_monitor, "motor-monitor")):
+        for alvo, nome in ((self._laco_trabalho, "motor-trabalho"), (self._laco_monitor, "motor-monitor"),
+                           (self._laco_lugares, "motor-lugares")):
             t = threading.Thread(target=alvo, name=nome, daemon=True)
             t.start()
             self._threads.append(t)
@@ -123,6 +127,7 @@ class Motor:
     def encerrar(self) -> None:
         self.parar.set()
         self.acordar.set()
+        self.acordar_lugares.set()
         if self._observador is not None:
             try:
                 self._observador.stop()
@@ -148,6 +153,7 @@ class Motor:
         self.enfileirar("agrupar", {}, prioridade=0)
         self.enfileirar("series", {}, prioridade=0)
         self.enfileirar("momentos", {}, prioridade=0)
+        self.enfileirar("lugares", {}, prioridade=0)
         # v0.10.1: primeiro tudo das fotos (miniaturas, IA, rostos, texto); os vídeos ficam por último.
         self.enfileirar("gerar_miniaturas", {"quais": "fotos"}, prioridade=-1)
         self.enfileirar("quase_iguais", {}, prioridade=-2)
@@ -162,8 +168,14 @@ class Motor:
             self._codificadores = codificadores_ffmpeg(self.ffmpeg) if self.ffmpeg else set()
         return self._codificadores
 
+    def assistindo(self, sim: bool = True) -> None:
+        """A tela avisa enquanto um vídeo está tocando no app; 20 s sem aviso = parou."""
+        self._assistindo_ate = time.time() + 20 if sim else 0.0
+
     def tela_cheia(self) -> bool:
-        """Consulta a cada 3 s se há um jogo/vídeo em tela cheia na frente."""
+        """Consulta a cada 3 s se há um jogo/vídeo em tela cheia na frente (ou um vídeo tocando no app)."""
+        if time.time() < self._assistindo_ate:
+            return True
         momento, valor = self._tela_cheia
         if time.time() - momento > 3:
             if carregar_config(self.pastas).get("pausar_em_tela_cheia", True):
@@ -262,7 +274,8 @@ class Motor:
                                  (tarefa_id,))
         self.esperando_tela_cheia = True
         self.progresso.fase = "aguardando"
-        self.progresso.atual = "Jogo ou vídeo em tela cheia: o trabalho pesado espera para não pesar o PC."
+        self.progresso.atual = ("Vídeo tocando no app: o trabalho pesado espera para ele não travar." if time.time() < self._assistindo_ate
+                                else "Jogo ou vídeo em tela cheia: o trabalho pesado espera para não pesar o PC.")
         self.tarefa_atual = None
         self.parar.wait(ESPERA_TELA_CHEIA)
         self.esperando_tela_cheia = False
@@ -331,6 +344,12 @@ class Motor:
             series.atualizar_albuns(con)
         elif tipo == "momentos":
             momentos.atualizar(con)
+        elif tipo == "lugares":
+            from galeria import lugares
+            resumo = lugares.atualizar(con)
+            if resumo["novas"]:
+                log.info("Lugares: %s", resumo)
+            self.acordar_lugares.set()
         elif tipo == "ia":
             from galeria import ia
             if not config.get("ia_ligada"):
@@ -452,6 +471,33 @@ class Motor:
                 log.info("Vídeos: %s", resumo)
         else:
             log.warning("Tipo de tarefa desconhecido: %s", tipo)
+
+    def _laco_lugares(self) -> None:
+        """Sempre que houver internet, completa o nome dos lugares (bairro, rua). Devagar: 1 consulta por vez."""
+        from galeria import lugares
+        espera = 5.0
+        while not self.parar.is_set():
+            self.acordar_lugares.wait(espera)
+            self.acordar_lugares.clear()
+            if self.parar.is_set():
+                return
+            espera = 900.0
+            if carregar_config(self.pastas).get("mapa_online", True) is False:
+                continue
+            try:
+                con = conectar(self.pastas.arquivo_banco)
+                try:
+                    r = lugares.buscar_detalhes(con, self.parar)
+                finally:
+                    con.close()
+                if r["feitos"]:
+                    log.info("Lugares: %d nome(s) conferido(s) na internet", r["feitos"])
+                if r["feitos"] or r["offline"]:
+                    self.lugares_internet = not r["offline"]
+                if r.get("esperar"):
+                    espera = 6 * 3600.0
+            except Exception:  # noqa: BLE001 (lugar é detalhe: nunca derruba o app)
+                log.warning("Lugares: não consegui conferir agora", exc_info=True)
 
     def _lixeira_automatica(self, con: sqlite3.Connection, config: dict) -> None:
         """O que está na lixeira do app há mais de N dias (padrão 30) vai para a Lixeira do Windows,

@@ -239,7 +239,7 @@ def faixas(texto: str) -> dict:
         elif len(partes) == 2 and normalizar_nome(partes[1]) in normalizar_nome(partes[0]):
             partes = partes[:1]
         item["nome"] = " · ".join(partes) or f"Faixa {item['indice'] + 1}"
-    return {"duracao": info.duracao, "video": video, "audios": audios, "legendas": legendas,
+    return {"duracao": info.duracao, "conteiner": info.conteiner, "video": video, "audios": audios, "legendas": legendas,
             "audio_padrao": _escolher_audio(audios), "legenda_padrao": _escolher_legenda(legendas, audios)}
 
 

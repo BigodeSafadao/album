@@ -40,6 +40,8 @@
       <button class="icone" title="Quem é? Dizer quem está nestas fotos" onclick={() => comSelecao("pessoa")}><Icone nome="pessoa" /></button>
     {/if}
     <button class="icone" title="Corrigir a data" onclick={() => comSelecao("data")}><Icone nome="calendario" /></button>
+    <button class="icone" title="Dizer onde foi (lugar)" onclick={() => comSelecao("lugar")}><Icone nome="mapa" /></button>
+    <button class="icone" title="Fazer uma colagem (2 a 20 fotos)" disabled={n < 2 || n > 20} onclick={() => comSelecao("colagem")}><Icone nome="colagem" /></button>
     <button class="icone" title="Apresentação de slides com as selecionadas" onclick={() => comSelecao("slides")}><Icone nome="slides" /></button>
     <button class="icone" title="Criar vídeo (MP4 com música) com as selecionadas" onclick={() => comSelecao("video")}><Icone nome="filme" /></button>
     {#if tela === "marcador"}

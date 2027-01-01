@@ -28,6 +28,8 @@ export function comSelecao(nome) {
     case "pessoa-outra": app.dialogo = { tipo: "pessoa", ids, tirarDe: +app.rota.id, aoTerminar: limpar }; return;
     case "pessoa-nao": return naoEhPessoa(ids);
     case "data": app.dialogo = { tipo: "data", ids, aoTerminar: limpar }; return;
+    case "lugar": app.dialogo = { tipo: "lugar", ids, aoTerminar: limpar }; return;
+    case "colagem": app.colagem = { ids, aoTerminar: limpar }; return;
     case "remover-marcador": return removerDoMarcador(ids);
     case "trancar": return moverParaTrancada(ids, limpar);
     case "slides": return apresentar({ ids, titulo: "" });

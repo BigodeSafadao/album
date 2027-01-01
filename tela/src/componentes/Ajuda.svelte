@@ -21,6 +21,7 @@
       <h4>Foto aberta</h4>
       <kbd>← →</kbd><span>Anterior / próxima</span>
       <kbd>Esc</kbd><span>Voltar (ou sair do zoom)</span>
+      <kbd>E</kbd><span>Editar a foto (numa cópia)</span>
       <kbd>I</kbd><span>Mostrar/esconder informações</span>
       <kbd>+ − 0</kbd><span>Zoom (ou rodinha, ou duplo clique)</span>
       <kbd>Espaço</kbd><span>Tocar/pausar vídeo · tocar Live Photo</span>

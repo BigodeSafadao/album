@@ -36,6 +36,11 @@
   import Atualizacao from "./componentes/Atualizacao.svelte";
   import EscolherMusica from "./componentes/EscolherMusica.svelte";
   import NomesMusicas from "./componentes/NomesMusicas.svelte";
+  import Mapa from "./telas/Mapa.svelte";
+  import Lugar from "./telas/Lugar.svelte";
+  import DialogoLugar from "./componentes/DialogoLugar.svelte";
+  import Editor from "./componentes/Editor.svelte";
+  import Colagem from "./componentes/Colagem.svelte";
   import Celular from "./telas/Celular.svelte";
   import Busca from "./telas/Busca.svelte";
   import Iguais from "./telas/Iguais.svelte";
@@ -60,7 +65,7 @@
   const TELAS = ["fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas", "unidades",
                  "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
                  "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
-                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao"];
+                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao", "mapa", "lugar"];
   const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
                    periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas", item: "explorar" };
   let alturaNesteDia = $state(0);   // sem o número: volta para a lista
@@ -70,9 +75,10 @@
     let tela = TELAS.includes(partes[0]) ? partes[0] : "fotos";
     const id = /^\d+$/.test(partes[1] || "") ? partes[1] : null;
     let caminho = "";
-    try { caminho = decodeURIComponent(partes.slice(tela === "busca" || tela === "colecao" ? 1 : 2).join("/")); } catch (e) {}
+    try { caminho = decodeURIComponent(partes.slice(tela === "busca" || tela === "colecao" || tela === "lugar" ? 1 : 2).join("/")); } catch (e) {}
     if (COM_ID[tela] && !id) tela = COM_ID[tela];
     if ((tela === "busca" || tela === "colecao") && !caminho.trim()) tela = "explorar";
+    if (tela === "lugar" && !caminho.trim()) tela = "mapa";
     app.rota = { tela, id, caminho };
     app.escolhendo = null;
   }
@@ -93,7 +99,7 @@
       return;
     }
     if (app.ajuda) { if (e.key === "Escape" || e.key === "?") { app.ajuda = false; e.preventDefault(); } return; }
-    if (app.visor || app.escolhendo) return;           // eles têm os próprios atalhos
+    if (app.visor || app.escolhendo || app.colagem) return;           // eles têm os próprios atalhos
     if (e.key === "?") { app.ajuda = true; e.preventDefault(); return; }
     const g = app.grade;
     if (!g) return;
@@ -205,6 +211,8 @@
     {#if app.rota.tela === "copias"}<section class="tela"><Copias hds={app.rota.caminho === "hds"} /></section>{/if}
     {#if app.rota.tela === "iguais"}<section class="tela"><Iguais /></section>{/if}
     {#if app.rota.tela === "colecao"}<section class="tela">{#key app.rota.caminho}<Colecao nome={app.rota.caminho} />{/key}</section>{/if}
+    {#if app.rota.tela === "mapa"}<section class="tela"><Mapa /></section>{/if}
+    {#if app.rota.tela === "lugar"}<section class="tela">{#key app.rota.caminho}<Lugar fonte={app.rota.caminho} />{/key}</section>{/if}
     {#if app.rota.tela === "backup"}<section class="tela"><Backup /></section>{/if}
     {#if app.rota.tela === "celular"}<section class="tela"><Celular /></section>{/if}
     {#if app.rota.tela === "busca"}<section class="tela">{#key app.rota.caminho}<Busca q={app.rota.caminho} />{/key}</section>{/if}
@@ -237,6 +245,9 @@
 {#if app.dialogo && app.dialogo.tipo === "pessoa"}<DialogoPessoa />{/if}
 {#if app.dialogo && app.dialogo.tipo === "item"}<DialogoItem />{/if}
 {#if app.dialogo && app.dialogo.tipo === "marcador"}<DialogoMarcador />{/if}
+{#if app.dialogo && app.dialogo.tipo === "lugar"}<DialogoLugar />{/if}
+{#if app.editor}{#key app.editor.id}<Editor />{/key}{/if}
+{#if app.colagem}<Colagem />{/if}
 {#if app.ajuda}<Ajuda />{/if}
 <Aviso />
 {#if motorFechado}

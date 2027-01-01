@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 0.14.0 — mapa e lugares, vídeos até 100%, edição e colagem
+
+- **Mapa e lugares**: as fotos no mapa (OpenStreetMap) e a lista das cidades. A cidade sai de uma lista que vem com o app, sem
+  internet; com internet, o app completa com o bairro, a rua ou o nome do lugar e guarda. Os pedaços do mapa já vistos também
+  ficam guardados. Só as coordenadas são enviadas, nunca as fotos; as da pasta trancada e da lixeira não são consultadas.
+- **Lugar deduzido**: foto da câmera sem GPS, tirada até 3 horas de outra com lugar conhecido, fica no mesmo lugar (e diz isso).
+- **Dizer onde foi**: selecione as fotos e escolha a cidade, um endereço ou um ponto no mapa. O arquivo não muda.
+- O lugar aparece nas informações da foto, em Explorar e na busca.
+- **Vídeos**: ao abrir, o vídeo carrega inteiro, com a porcentagem na tela até 100%. Arquivos que o navegador entende são lidos
+  do HD para a memória; os outros são preparados em pedaços, na velocidade máxima, e dá para pular na hora. Botões de voltar e
+  avançar 10 segundos. Enquanto um vídeo toca, a IA e os outros trabalhos pesados esperam.
+- **Editar** (E): Melhorar (luz, cor, granulado e nitidez), ajustes, filtros, cortar, endireitar, girar e espelhar. Salva uma
+  cópia em Imagens\Álbum\Edições, com a data e o lugar da original. A original nunca muda.
+- **Colagem** de 2 a 20 fotos, sem cortar os rostos quando dá. Salva em Imagens\Álbum\Colagens.
+
 ## 0.13.1 — quase iguais mais rigorosas
 
 - **Fotos quase iguais**: duas fotos seguidas (segundos de diferença) não caem mais no mesmo grupo por causa da cópia

@@ -75,6 +75,19 @@ def filtro_da_fonte(fonte: str) -> tuple[str, tuple]:
     if fonte.startswith("marcador:") and fonte[9:].isdigit():
         return (f"{BASE} AND {SEM_LIXEIRA} AND EXISTS (SELECT 1 FROM midia_marcadores mm "
                 "WHERE mm.midia_id = m.id AND mm.marcador_id = ?)", (int(fonte[9:]),))
+    if fonte.startswith("lugar:") and fonte.count("|") == 2 and len(fonte) < 400:
+        # lugar:<cidade>|<estado>|<país>
+        partes = [p or None for p in fonte[6:].split("|")]
+        return (f"{BASE} AND {SEM_LIXEIRA} AND m.id IN (SELECT l.midia_id FROM lugares g JOIN midia_lugar l ON l.celula = g.celula "
+                "WHERE g.cidade IS ? AND g.estado IS ? AND g.pais IS ?)", tuple(partes))
+    if fonte.startswith("area:") and len(fonte) < 200:
+        # area:<sul>,<oeste>,<norte>,<leste> — um pedaço do mapa
+        try:
+            sul, oeste, norte, leste = (float(x) for x in fonte[5:].split(","))
+        except ValueError:
+            raise FonteInvalida(f"Fonte desconhecida: {fonte!r}")
+        return (f"{BASE} AND {SEM_LIXEIRA} AND m.id IN (SELECT l.midia_id FROM midia_lugar l "
+                "WHERE l.lat BETWEEN ? AND ? AND l.lon BETWEEN ? AND ?)", (sul, norte, oeste, leste))
     if fonte.startswith("momento:") and fonte[8:].isdigit():
         from galeria.momentos import BASE_MOMENTOS
         return (f"{BASE_MOMENTOS} AND m.data_local BETWEEN (SELECT inicio FROM momentos WHERE id = ?) "

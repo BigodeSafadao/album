@@ -117,17 +117,17 @@
     ehVideo = !!it[I.VIDEO];
 
     if (ehVideo) {
+      dims = null;
       const caixa = document.createElement("div");
       caixa.className = "caixa-video";
       caixa.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center";
       const v = document.createElement("video");
-      v.controls = true; v.autoplay = true; v.playsInline = true;
+      v.playsInline = true;
       v.poster = `/api/midias/${id}/miniatura?tamanho=p`;
-      v.src = `/api/midias/${id}/video`;
-      v.onerror = () => aoVivo(caixa, v, id, minha);
-      v.onended = () => fimDoVideo();
       caixa.appendChild(v);
       area.appendChild(caixa);
+      // Passando rápido de um para outro com as setas: só começa a carregar o vídeo em que você parou.
+      setTimeout(() => abrirPlayer(caixa, v, id, minha), 120);
     } else {
       dims = it[I.LARG] && it[I.ALT] ? { w: it[I.LARG], h: it[I.ALT] } : null;
       quadro = document.createElement("div");
@@ -174,8 +174,7 @@
     }
   }
 
-  // O navegador não toca este vídeo (ex.: MKV com HEVC): o app prepara na hora, sem cópia no disco.
-  async function aoVivo(caixa, v, id, minha) {
+  async function abrirPlayer(caixa, v, id, minha) {
     if (minha !== vez || !app.visor) return;
     try {
       const prox = grade.sequencia ? await grade.vizinho(atual.chave, atual.i, 1) : null;
@@ -192,7 +191,12 @@
       player = p;
       v.remove();
     } catch (e) {
-      if (minha === vez && app.visor) problemaVideo(v, id, minha, e.message);
+      if (minha !== vez || !app.visor) return;
+      // O player do app não abriu (ex.: HD desconectado, mas existe uma cópia pronta): tenta o do navegador.
+      v.controls = true; v.autoplay = true;
+      v.onerror = () => problemaVideo(v, id, minha, e.message);
+      v.onended = () => fimDoVideo();
+      v.src = `/api/midias/${id}/video`;
     }
   }
 
@@ -419,12 +423,22 @@
     catch (e) { avisar(e.message); }
   }
 
+  function editarLugar() {
+    if (!det) return;
+    menu = false;
+    const ref = det.id;
+    app.dialogo = { tipo: "lugar", ids: [det.id], lugar: det.lugar, temGps: det.latitude != null,
+                    aoTerminar: () => api(`/api/midias/${ref}/detalhes`).then((d) => { if (det && det.id === ref) det = d; }) };
+  }
+  function editarFoto() { if (det && det.tipo === "foto") { menu = false; app.editor = { id: det.id, nome: det.nome_original, disponivel: det.original_disponivel }; } }
+  function verNoMapa() { const l = det.lugar; fechar(); setTimeout(() => { app.irNoMapa = { lat: l.lat, lon: l.lon }; irPara("mapa"); }, 80); }
+
   function alternarInfo() { infoAberta = !infoAberta; Prefs.gravar("info", infoAberta); }
 
   // ------------------------------------------------------------------ teclado
 
   function tecla(e) {
-    if (app.dialogo || app.ajuda || digitando(e)) return;
+    if (app.dialogo || app.ajuda || app.editor || digitando(e)) return;
     const k = e.key;
     let feito = true;
     if (k === "Escape") {
@@ -439,6 +453,7 @@
     else if (k === "ArrowRight") ir(1);
     else if (k === "ArrowLeft") ir(-1);
     else if (k === "i" || k === "I") alternarInfo();
+    else if ((k === "e" || k === "E") && !ehVideo && tela !== "lixeira" && tela !== "trancada") editarFoto();
     else if (k === "+" || k === "=") zoomEm(zoom * 1.6);
     else if (k === "-") zoomEm(zoom / 1.6);
     else if (k === "0") zoomEm(1);
@@ -466,10 +481,10 @@
     const mp = d.largura && d.altura ? (d.largura * d.altura / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " MP · " : "";
     const medidas = d.largura ? `${d.largura} × ${d.altura}` : "";
     const estadosVideo = {
-      compativel: "Toca direto no app.",
+      compativel: "Toca direto no app, e carrega inteiro ao abrir.",
       ok: `Cópia compatível criada para tocar no app (${d.video_codec || ""} → H.264). O original não foi alterado.`,
-      pendente: "Sendo preparado para tocar no app.",
-      longo: "O navegador não toca este formato: o app prepara o vídeo na hora, enquanto você assiste (sem fazer cópia no disco).",
+      pendente: "Carrega inteiro quando você abre.",
+      longo: "O navegador não toca este formato: o app prepara o vídeo quando você abre, até 100%.",
       erro: "Este vídeo não abre: " + (d.video_erro || ""),
     };
     return {
@@ -479,7 +494,6 @@
         .filter(Boolean).join(" · "),
       camera: [d.camera_marca, d.camera_modelo].filter(Boolean).join(" "),
       video: d.tipo === "video" ? { codecs: [d.video_codec, d.audio_codec].filter(Boolean).join(" + ") || "Vídeo", estado: estadosVideo[d.video_status] || "" } : null,
-      gps: d.latitude != null && d.longitude != null ? { lat: d.latitude.toFixed(5), lon: d.longitude.toFixed(5) } : null,
       origem: NOMES.origem[d.origem] || d.origem,
       pilha: d.pilha && d.pilha.length > 1 ? d.pilha.map(p => `${p.formato || "?"}${p.pilha_principal ? " (mostrado)" : ""}`).join(" + ") : "",
     };
@@ -513,6 +527,9 @@
       {:else}
         <button class="icone" class:favorito={det && det.favorito} title={det && det.favorito ? "Tirar dos favoritos (F)" : "Favoritar (F)"} onclick={favoritar}><Icone nome={det && det.favorito ? "estrelaCheia" : "estrela"} /></button>
         <button class="icone perigoso" title="Mandar para a lixeira (Delete)" onclick={lixeira}><Icone nome="lixeira" /></button>
+      {/if}
+      {#if det && det.tipo === "foto" && tela !== "trancada" && tela !== "lixeira"}
+        <button class="icone" title="Editar (E): a original não muda" onclick={editarFoto}><Icone nome="ajustes" /></button>
       {/if}
       {#if det && tela !== "trancada" && tela !== "lixeira"}
         <button class="icone" title="Fotos parecidas com esta (IA)" onclick={() => { const id = det.id; fechar(); setTimeout(() => irPara(`parecidas/${id}`), 80); }}><Icone nome="parecidas" /></button>
@@ -573,10 +590,13 @@
         {#if info.video}
           <div class="item"><div class="ic">▶</div><div class="txt">{info.video.codecs}<div class="sub">{info.video.estado}</div></div></div>
         {/if}
-        {#if info.gps}
-          <div class="item"><div class="ic">📍</div><div class="txt">{info.gps.lat}, {info.gps.lon}<div class="sub">
-            <a href="https://www.openstreetmap.org/?mlat={info.gps.lat}&mlon={info.gps.lon}#map=16/{info.gps.lat}/{info.gps.lon}" target="_blank" rel="noopener">Ver no mapa</a> · o mapa dentro do app chega na Etapa 6</div></div></div>
-        {/if}
+        <div class="item"><div class="ic">📍</div><div class="txt">
+          {#if det.lugar && !det.lugar.sem}
+            {det.lugar.nome}<div class="sub">{[det.lugar.estado, det.lugar.pais].filter(Boolean).join(", ")} · {det.lugar.origem === "foto" ? "GPS da foto"
+              : det.lugar.origem === "voce" ? "marcado por você" : "provável: outra foto do mesmo momento foi tirada aqui"}</div>
+            {#if tela !== "trancada"}<button class="link" onclick={verNoMapa}>Ver no mapa</button>{/if}
+          {:else}<span class="sub">{det.lugar ? "Você disse que não tem lugar" : "Lugar desconhecido"}</span>{/if}</div>
+          {#if tela !== "lixeira"}<button class="icone pequeno" title="Dizer onde foi" onclick={editarLugar}><Icone nome="editar" tamanho={18} /></button>{/if}</div>
         <div class="item"><div class="ic">🏷</div><div class="txt">{info.origem}{#if det.live_video_id}<div class="sub">Live Photo: foto + vídeo curto</div>{/if}</div></div>
         {#if info.pilha}
           <div class="item"><div class="ic">🗂</div><div class="txt">RAW + JPG<div class="sub">{info.pilha}</div></div></div>

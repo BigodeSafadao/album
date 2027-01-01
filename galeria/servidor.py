@@ -24,6 +24,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable
 
+from types import SimpleNamespace
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -39,6 +41,7 @@ from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
+from galeria import rotas_v14
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -49,7 +52,7 @@ from galeria.unidades import UnidadeDetectada, cadastrar_unidade, detectar_unida
 log = logging.getLogger(__name__)
 
 PASTA_WEB = Path(__file__).parent / "web"
-VERSAO_API = 18
+VERSAO_API = 19
 COOKIE_TRANCADA = "album_trancada"
 # Este pedido veio de quem abriu a pasta trancada com a senha? (vale só durante o pedido)
 DESBLOQUEADO: contextvars.ContextVar[bool] = contextvars.ContextVar("desbloqueado", default=False)
@@ -340,6 +343,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
               iniciar_motor: bool = True, pasta_backup_extra: Path | None = None) -> FastAPI:
     pastas = pastas or obter_pastas()
     detector = detector or detectar_unidades
+    ferramentas_v14 = SimpleNamespace()          # preenchido lá embaixo; as rotas antigas também usam
 
     @asynccontextmanager
     async def ciclo(app: FastAPI):
@@ -391,6 +395,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         finally:
             parar_auto.set()
             app.state.atualizador.parar()
+            ferramentas_v14.fechar_videos()
             app.state.estado.motor.encerrar()
             app.state.estado.con.close()
 
@@ -1112,6 +1117,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         m["marcadores"] = consultar("SELECT k.id, k.nome FROM marcadores k JOIN midia_marcadores mm "
                                     "ON mm.marcador_id = k.id WHERE mm.midia_id = ? ORDER BY k.nome", (midia_id,))
         m["live_video_id"] = live[0]["id"] if live else None
+        m["lugar"] = ferramentas_v14.lugar_da_midia(midia_id)
         m["pilha"] = pilha
         m["original_disponivel"] = any(a["conectada"] and a["status"] == "ok" for a in arquivos)
         return m
@@ -2082,7 +2088,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def faixas_do_video(midia_id: int):
         """Duração, se dá para tocar sem reconverter, faixas de áudio (idiomas) e legendas."""
         m, _, dados = faixas_de(midia_id)
-        return {**dados, "copiar": pode_copiar(dados["video"]), "duracao": dados["duracao"] or (m["duracao_ms"] or 0) / 1000}
+        m2 = buscar_midia(midia_id)
+        return {**dados, "copiar": pode_copiar(dados["video"]), "direto": ferramentas_v14.direto(m2, dados["conteiner"], dados), "duracao": dados["duracao"] or (m["duracao_ms"] or 0) / 1000}
 
     def parar_transmissao() -> None:
         with trava_transmissao:
@@ -2093,6 +2100,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     @app.post("/api/assistir/parar")
     def parar_assistir():
         parar_transmissao()
+        ferramentas_v14.parar_video()
         return {"ok": True}
 
     @app.get("/api/midias/{midia_id}/assistir")
@@ -2985,17 +2993,18 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             nome = _sem_acento(p["nome"])
             p["exata"] = alvo == nome or alvo == nome.split(" ")[0]
         exatas = [p for p in pessoas if p["exata"]]
+        locais = ferramentas_v14.cidades(q, 8)
         achados = [i for i in listar_itens() if alvo and alvo in _sem_acento(i["nome"])][:8]
         item = next((i for i in achados if _sem_acento(i["nome"]) == alvo), None)
         if len(exatas) == 1:
-            return {"q": q, "total": exatas[0]["fotos"], "fotos": None, "pessoas": pessoas, "pessoa": exatas[0], "itens": achados}
+            return {"q": q, "total": exatas[0]["fotos"], "fotos": None, "pessoas": pessoas, "pessoa": exatas[0], "itens": achados, "lugares": locais}
         if item:                                    # "minha moto" -> as fotos do item que você ensinou
-            return {"q": q, "total": item["fotos"], "fotos": None, "pessoas": pessoas, "itens": achados, "item": item}
+            return {"q": q, "total": item["fotos"], "fotos": None, "pessoas": pessoas, "itens": achados, "item": item, "lugares": locais}
         try:
             ids = resultados_ia("busca:" + q)
         except HTTPException as erro:
-            if (pessoas or achados) and erro.status_code == 409:      # sem IA, o nome da pessoa ainda acha as fotos dela
-                return {"q": q, "total": 0, "fotos": None, "pessoas": pessoas, "itens": achados, "sem_ia": erro.detail}
+            if (pessoas or achados or locais) and erro.status_code == 409:      # sem IA, o nome da pessoa ainda acha as fotos dela
+                return {"q": q, "total": 0, "fotos": None, "pessoas": pessoas, "itens": achados, "sem_ia": erro.detail, "lugares": locais}
             raise
         e = estado()
         with e.trava:
@@ -3007,7 +3016,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         guardado = ia_estado["resultados"].get("busca:" + q)
         return {"q": q, "refinando": bool(guardado and guardado[2]), "no_texto": no_texto, "total": len(consultar(
             f"SELECT 1 FROM midias m WHERE {organizacao.BASE} AND {organizacao.SEM_LIXEIRA} "
-            "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))), "fotos": c, "pessoas": pessoas, "itens": achados}
+            "AND m.id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))), "fotos": c, "pessoas": pessoas, "itens": achados, "lugares": locais}
 
     # ------------------------------------------------------------------ o que a IA faz sozinha (v0.13.0)
 
@@ -3704,6 +3713,45 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     @app.get("/")
     def inicio():
         return FileResponse(PASTA_WEB / "index.html")
+
+    # ------------------------------------------------------------------ mapa, vídeos inteiros, edição (v0.14.0)
+
+    def arquivo_do_video(m: dict) -> str:
+        """O arquivo que /video entrega: a cópia compatível, se houver, ou o original."""
+        if m["tipo"] != "video":
+            raise HTTPException(400, "Esta mídia não é um vídeo.")
+        if m["video_status"] == "ok":
+            copia = caminho_video(estado().pastas.miniaturas, m["hash"])
+            if copia.exists():
+                return str(copia)
+        return original_ou_erro(m["id"])
+
+    def garantir_biblioteca(caminho: str, nome: str) -> bool:
+        """A pasta das criações entra no app sozinha (se já estiver dentro de uma biblioteca, só confere o que há de novo)."""
+        try:
+            adicionar_biblioteca(PedidoBiblioteca(caminho=caminho, nome=nome))
+            return True
+        except HTTPException as erro:
+            if erro.status_code != 409:
+                log.info("Criações fora do app: %s", erro.detail)
+                return False
+        e = estado()
+        for u in e.detector():
+            rel = caminhos.relativo(u.raiz, caminho)
+            if rel is None:
+                continue
+            for b in consultar("SELECT b.id, b.caminho_relativo FROM bibliotecas b JOIN unidades n ON n.id = b.unidade_id "
+                               "WHERE n.serial = ? AND b.ativa = 1", (u.serial,)):
+                outra = b["caminho_relativo"]
+                if not outra or rel == outra or rel.startswith(outra + "/"):
+                    e.motor.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=2)
+                    return True
+        return False
+
+    ferramentas_v14.__dict__.update(estado=estado, consultar=consultar, buscar_midia=buscar_midia, visiveis=visiveis, escrever=escrever,
+                                    original_ou_erro=original_ou_erro, faixas_de=faixas_de, arquivo_do_video=arquivo_do_video,
+                                    garantir_biblioteca=garantir_biblioteca)
+    rotas_v14.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):

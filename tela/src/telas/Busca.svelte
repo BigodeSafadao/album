@@ -50,7 +50,7 @@
   const item = $derived(resumo && resumo.item);          // "minha moto": o item que você ensinou
   const fonte = $derived(pessoa ? `pessoa:${pessoa.id}` : item ? `item:${item.id}` : fonteBusca);
   const ordemGrade = $derived(pessoa ? "" : ordem);
-  const temChips = $derived(!!(resumo && ((resumo.pessoas && resumo.pessoas.length) || (resumo.itens && resumo.itens.length))));
+  const temChips = $derived(!!(resumo && ((resumo.pessoas && resumo.pessoas.length) || (resumo.itens && resumo.itens.length) || (resumo.lugares && resumo.lugares.length))));
   const titulo = parecidasDe ? "Fotos parecidas" : `“${q}”`;
   const lendo = $derived(status && status.ligada && status.fotos.total && status.fotos.feitas + status.fotos.erros < status.fotos.total);
 </script>
@@ -85,6 +85,10 @@
     {#each resumo.itens || [] as i (i.id)}
       <a class="chip-pessoa" class:ativa={item && item.id === i.id} href="#/item/{i.id}">{#if i.capa}<img src={miniatura(i.capa)} alt="" />{/if}
         <span><b>{i.nome}</b><small>{numero(i.fotos)} fotos</small></span></a>
+    {/each}
+    {#each resumo.lugares || [] as l (l.fonte)}
+      <a class="chip-pessoa" href="#/lugar/{encodeURIComponent(l.fonte)}"><img src={miniatura(l.capa)} alt="" />
+        <span><b>📍 {l.nome}</b><small>{numero(l.fotos)} {l.fotos === 1 ? "item" : "itens"}</small></span></a>
     {/each}
     {#each resumo.pessoas || [] as p (p.id)}
       <a class="chip-pessoa" class:ativa={pessoa && pessoa.id === p.id} href="#/pessoa/{p.id}">{#if p.capa}<img src="/api/rostos/{p.capa}/imagem" alt="" />{/if}

@@ -19,6 +19,9 @@ export const app = $state({
   nomesMusicas: false,  // janela "Dar nome às músicas"
   apresentacao: null,   // { itens: [[id, video, w, h, dur]], titulo, subtitulo } — apresentação de slides aberta
   zoom: { nivel: 2, max: 4 },
+  editor: null,         // { id, nome } — edição de foto aberta
+  colagem: null,        // { ids } — colagem aberta
+  irNoMapa: null,       // { lat, lon } — abrir o mapa neste ponto
   versaoDados: 0,       // muda quando você organiza algo: as grades pedem tudo de novo
   novidades: 0,         // muda quando o motor lê fotos novas
   escolhendo: null,     // { albumId } quando o "Adicionar fotos" do álbum está aberto

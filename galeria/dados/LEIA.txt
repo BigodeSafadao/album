@@ -1,0 +1,4 @@
+cidades.tsv.gz: nome, estado, país, latitude, longitude.
+- Brasil: as 5.570 cidades, de github.com/kelvins/municipios-brasileiros (licença MIT).
+- Outros países: cidades com 15 mil habitantes ou mais, do GeoNames (geonames.org, licença CC BY 4.0).
+Serve para dizer a cidade de uma foto sem internet.

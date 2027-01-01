@@ -10,7 +10,7 @@
   import { criarLista } from "../lib/lista.js";
   import { duracao, numero } from "../lib/util.js";
 
-  let colecoes = $state([]);
+  let colecoes = $state([]), cidades = $state([]);
   let pares = $state(0), conferindo = $state(false);
   let status = $state(null), pessoas = $state([]), itens = $state([]);
   const carregarPessoas = () => comPrevia("/api/pessoas", (r) => (pessoas = r.pessoas.slice(0, 40)), api).catch(() => {});
@@ -20,6 +20,7 @@
     carregarPessoas();
     api("/api/pessoas/parecidas?n=0").then((r) => (pares = r.total + r.talvez)).catch(() => {});
     comPrevia("/api/colecoes", (r) => (colecoes = r.colecoes), api).catch(() => {});
+    comPrevia("/api/lugares", (r) => (cidades = r.cidades.slice(0, 12)), api).catch(() => {});
     api("/api/itens").then((r) => (itens = r.itens)).catch(() => {});
   });
 
@@ -99,6 +100,17 @@
           <a class="cartao-item" href="#/colecao/{encodeURIComponent(c.nome)}">
             <span class="capa-item"><img src={miniatura(c.capa)} alt="" loading="lazy" /></span>
             <b>{c.nome}</b><small>{c.fotos >= 300 ? "300 ou mais" : numero(c.fotos)} fotos</small>
+          </a>
+        {/each}
+      </div>
+    {/if}
+    {#if cidades.length}
+      <div style="display:flex;align-items:center"><h2>Lugares</h2><span style="flex:1"></span><a class="btn sec" href="#/mapa">Ver no mapa</a></div>
+      <div class="grade-itens">
+        {#each cidades as c (c.fonte)}
+          <a class="cartao-item" href="#/lugar/{encodeURIComponent(c.fonte)}">
+            <span class="capa-item"><img src={miniatura(c.capa)} alt="" loading="lazy" /></span>
+            <b>{c.nome}</b><small>{numero(c.fotos)} {c.fotos === 1 ? "item" : "itens"}</small>
           </a>
         {/each}
       </div>

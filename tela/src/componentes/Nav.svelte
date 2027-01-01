@@ -12,7 +12,7 @@
     { tela: "pastas", ic: "pasta", nome: "Pastas", tambem: ["pasta"] },
     { tela: "marcadores", ic: "marcador", nome: "Marcadores", tambem: ["marcador"] },
     { tela: "datas", ic: "datas", nome: "Revisar datas", contador: true },
-    { breve: "Etapa 6", ic: "mapa", nome: "Mapa" },
+    { tela: "mapa", ic: "mapa", nome: "Mapa e lugares", tambem: ["lugar"] },
     { tela: "arquivo", ic: "arquivar", nome: "Arquivo" },
     { tela: "lixeira", ic: "lixeira", nome: "Lixeira" },
     { tela: "trancada", ic: "cadeado", nome: "Pasta trancada" },
