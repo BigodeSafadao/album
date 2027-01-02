@@ -7,7 +7,7 @@
   import { IDX as I } from "../lib/linha.js";
   import { criarPlayer } from "../lib/player.js";
   import { decolar, miniaturaNaTela, pousar, semAnimacao } from "../lib/voo.js";
-  import { moverParaTrancada } from "../lib/selecao.js";
+  import { corrigirTrancada, moverParaTrancada } from "../lib/selecao.js";
   import { dataLonga, digitando, duracao, NOMES, Prefs, tamanho } from "../lib/util.js";
 
   const FORMATOS_NAVEGADOR = new Set(["JPEG", "PNG", "GIF", "WEBP", "AVIF", "BMP"]);
@@ -516,6 +516,7 @@
     const id = det.id;
     await tirarDaTela(async () => { await post("/api/trancada/tirar", { ids: [id] }); dadosMudaram(); avisar("Voltou para Fotos"); });
   }
+  function naoEhIntimo() { if (det) { const id = det.id; tirarDaTela(() => corrigirTrancada([id], false)); } }
   function editarData() {
     if (!det) return;
     menu = false;
@@ -586,6 +587,7 @@
     else if (k === "0") zoomEm(1);
     else if (k === "f" || k === "F") { if (tela !== "lixeira" && tela !== "trancada") favoritar(); }
     else if (k === "Delete") lixeira();
+    else if ((k === "n" || k === "N") && tela === "trancada" && !lixoTrancada) naoEhIntimo();
     else if (k === "A" && e.shiftKey) { if (tela !== "lixeira" && tela !== "trancada") arquivar(); }
     else if (k === "D" && e.shiftKey) { atual && baixarMidias([atual.id]); }
     else if (k === " ") {
@@ -647,7 +649,8 @@
         <button class="icone" title="Aproximar (+)" onclick={() => zoomEm(zoom * 1.6)}><Icone nome="aproximar" /></button>
       {/if}
       {#if tela === "trancada" && !lixoTrancada}
-        <button class="icone" title="Tirar da pasta trancada" onclick={destrancar}><Icone nome="cadeadoAberto" /></button>
+        <button class="pilula-visor" title="A IA errou: volta para Fotos, e ela aprende (N)" onclick={naoEhIntimo}>Não é íntimo</button>
+        <button class="icone" title="Tirar da pasta trancada, sem ensinar a IA" onclick={destrancar}><Icone nome="cadeadoAberto" /></button>
         <button class="icone perigoso" title="Apagar: vai para a lixeira da Pasta trancada (Delete)" onclick={lixeira}><Icone nome="lixeira" /></button>
       {:else if tela === "lixeira" || lixoTrancada}
         <button class="icone" title="Restaurar" onclick={restaurar}><Icone nome="restaurar" /></button>

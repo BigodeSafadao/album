@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.23.0 — arrumação de 5 minutos
+
+- **Arrumação de 5 minutos** (no Início e em Ferramentas): umas 20 perguntas por vez, de tipos variados: quem é, é ou não é, qual das quase
+  iguais fica, isto é íntimo. Vale na hora, dá para voltar uma, e o que você pular só volta em 3 semanas.
+- **Conferir a IA** na Pasta trancada: o que ela guardou sozinha, começando pelo que tem menos certeza. "Não é íntimo" devolve para Fotos e
+  ensina; "Está certo" tira da lista e mantém guardado. Também com a foto aberta (tecla N).
+
+
 ## 0.22.0 — backup completo, troca de PC e busca rápida
 
 - **Backup com a Pasta trancada**: os itens dela vão com senha (AES-256) e nomes sorteados. Abre com a senha dela ou com o código de recuperação.

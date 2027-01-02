@@ -19,6 +19,9 @@
   const relogio = setInterval(() => (agora = new Date()), 30000);      // virou a tarde, virou o dia: a tela acompanha
   onDestroy(() => { clearInterval(relogio); clearTimeout(timer); });
 
+  let arrumar = $state(0);
+  api("/api/arrumar?n=0").then((r) => (arrumar = r.total)).catch(() => {});
+
   const hora = $derived(agora.getHours());
   const parte = $derived(hora >= 5 && hora < 12 ? "manha" : hora >= 12 && hora < 18 ? "tarde" : "noite");
   const SAUDACAO = { manha: "Bom dia", tarde: "Boa tarde", noite: "Boa noite" };
@@ -119,11 +122,16 @@
         {/if}
       </div>
     </div>
+    {#if arrumar >= 5}
+      <a class="arrumar-inicio" href="#/arrumar"><Icone nome="ia" tamanho={24} /><span><b>Arrumação de 5 minutos</b><small>Umas 20 perguntas rápidas: quem é, qual foto fica, é ou não é.</small></span><Icone nome="proxima" /></a>
+    {/if}
     {#if d.privacidade === "sem_ia"}<p class="meta">Com a <a href="#/ia">inteligência artificial</a> ligada, as fotos íntimas ficam de fora desta tela.</p>{/if}
   {/if}
 </div>
 
 <style>
+  .arrumar-inicio { display: flex; align-items: center; gap: 16px; margin: 30px 0 10px; padding: 16px 20px; border-radius: 20px; background: var(--painel); border: 1px solid var(--borda); color: var(--texto); text-decoration: none; max-width: 640px; transition: background .2s; }
+  .arrumar-inicio:hover { background: var(--hover); } .arrumar-inicio span { flex: 1; display: grid; gap: 3px; } .arrumar-inicio b { font-weight: 500; } .arrumar-inicio small { color: var(--suave); font-size: 13.5px; }
   .inicio { padding-top: 34px; --luz: #fbbc04; }
   .inicio::before { content: ""; position: absolute; top: -260px; left: -80px; width: 760px; height: 520px; border-radius: 50%; background: var(--luz); opacity: .13; filter: blur(90px); pointer-events: none; }
   .tarde { --luz: #f2784b; } .noite { --luz: #5b6ee1; }

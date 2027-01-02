@@ -80,6 +80,8 @@ def registrar(app, s: SimpleNamespace) -> None:
         espera["timer"].daemon = True
         espera["timer"].start()
 
+    s.refazer_privacidade = refazer
+
     def base_() -> str:
         """Com a Pasta trancada aberta, entram também as que estão lá."""
         visivel = "m.na_lixeira_em IS NULL" if s.destrancada() else organizacao.SEM_LIXEIRA

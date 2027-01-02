@@ -1,11 +1,9 @@
 {
-  "versao": "0.22.0",
-  "tag": "v0.22.0",
+  "versao": "0.23.0",
+  "tag": "v0.23.0",
   "data": "2027-01-02",
   "notas": [
-    "Backup agora leva também a Pasta trancada, com senha.",
-    "Nomes, pastas e o que a IA aprendeu entram no backup: em outro PC, nada é lido de novo.",
-    "Trazer de um backup, para PC novo ou disco novo.",
-    "Busca e itens ensinados bem mais rápidos."
+    "Arrumação de 5 minutos: perguntas rápidas que organizam a coleção e ensinam a IA.",
+    "Na Pasta trancada, confira o que a IA guardou e corrija ali mesmo."
   ]
 }

@@ -15,9 +15,11 @@
   <span class="contagem">{n === 1 ? "1 selecionado" : `${numero(n)} selecionados`}</span>
   <div class="espaco"></div>
   {#if tela === "trancada" && !lixo}
+    <button class="btn {app.trancada && app.trancada.vista === "conferir" ? "" : "sec"} com-icone" title="A IA errou: volta para Fotos, e ela aprende com as parecidas" onclick={() => comSelecao("intima-nao")}><Icone nome="fechar" tamanho={20} />Não é íntimo</button>
+    {#if app.trancada && app.trancada.vista === "conferir"}<button class="btn sec com-icone" title="A IA acertou: sai desta lista e continua guardado" onclick={() => comSelecao("intima-sim")}><Icone nome="check" tamanho={20} />Está certo</button>{/if}
     <button class="btn sec com-icone" title="Pôr numa pasta sua, aqui dentro" onclick={() => comSelecao("pasta-trancada")}><Icone nome="albumMais" tamanho={20} />Pôr numa pasta</button>
     {#if app.trancada && app.trancada.vista === "minha"}<button class="btn sec com-icone" title="Sai desta pasta e a IA não põe de novo" onclick={() => comSelecao("nao-e-daqui")}><Icone nome="removerDoAlbum" tamanho={20} />Não é daqui</button>{/if}
-    <button class="btn sec com-icone" onclick={() => comSelecao("destrancar")}><Icone nome="cadeadoAberto" tamanho={20} />Tirar da pasta trancada</button>
+    <button class="icone" title="Tirar da pasta trancada, sem ensinar a IA" onclick={() => comSelecao("destrancar")}><Icone nome="cadeadoAberto" /></button>
     <button class="btn perigo com-icone" title="Mandar para a lixeira da Pasta trancada (Delete)" onclick={() => comSelecao("lixeira")}><Icone nome="lixeira" tamanho={20} />Apagar</button>
     <span class="divisor"></span>
   {:else if tela === "lixeira" || lixo}

@@ -55,6 +55,10 @@
   <section class="grupo-f">
     <h2>Suas fotos</h2>
     <div class="grade-ferramentas">
+      <a class="ferramenta" href="#/arrumar">
+        <div class="ic-f"><Icone nome="ia" tamanho={28} /></div>
+        <div class="corpo-f"><h3>Arrumação de 5 minutos</h3><p>Umas 20 perguntas rápidas por vez. Cada resposta arruma a coleção e ensina a IA.</p></div>
+      </a>
       <a class="ferramenta" href="#/copias">
         <div class="ic-f"><Icone nome="copias" tamanho={28} /></div>
         <div class="corpo-f"><h3>Cópias e quase iguais</h3><p>A mesma foto repetida, ou em tamanhos diferentes.</p>

@@ -39,6 +39,11 @@
 
 <div class="rolagem-pt" tabindex="-1">
   {#if r}
+    {#if r.conferir}
+      <div class="conferir-pt"><Icone nome="ia" tamanho={26} /><div><b>A IA pode ter errado em algumas</b>
+        <span>{itens(r.conferir)} que ela guardou sozinha e você ainda não conferiu. Começa pelo que ela tem menos certeza.</span></div>
+        <button class="btn" onclick={() => aoAbrir(cab + ":conferir")}>Conferir</button></div>
+    {/if}
     <section>
       <div class="grade-albuns">
         {@render cartao("Tudo", r.total.n, r.total.capa, cab, "cadeadoAberto")}
@@ -78,6 +83,8 @@
 <style>
   .rolagem-pt { position: absolute; inset: 64px 0 0; overflow: auto; padding: 12px 28px 60px 20px; outline: none; }
   section { margin: 0 0 34px; max-width: 1700px; }
+  .conferir-pt { display: flex; align-items: center; gap: 16px; background: var(--painel); border: 1px solid var(--borda); border-radius: 18px; padding: 16px 20px; margin: 4px 0 26px; max-width: 900px; }
+  .conferir-pt div { flex: 1; display: grid; gap: 3px; } .conferir-pt span { color: var(--suave); font-size: 14px; line-height: 1.4; }
   .cab-pt { display: flex; align-items: center; gap: 16px; margin: 0 0 14px; }
   .cab-pt h2 { margin: 0; font-size: 18px; font-weight: 500; }
   .cab-pt .btn { display: inline-flex; gap: 6px; align-items: center; }

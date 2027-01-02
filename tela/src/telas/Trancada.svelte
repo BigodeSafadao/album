@@ -22,7 +22,7 @@
   const base = $derived(app.rota.id !== null && listas[+app.rota.id] !== undefined ? listas[+app.rota.id] : null);
   const vista = $derived(base === null ? null : base.split(":")[1] || "");
   const fonte = $derived(base === null ? null : vista === "lixeira" || !tipo ? base : base.replace(/^trancada/, "trancada." + tipo));
-  const ordem = $derived(vista === "busca" || vista === "minha" ? "relevancia" : vista === "lixeira" ? "saida" : "");
+  const ordem = $derived(vista === "conferir" || vista === "busca" || vista === "minha" ? "relevancia" : vista === "lixeira" ? "saida" : "");
   function abrirLista(f) {
     f = f.replace(/^trancada\.(foto|video)/, "trancada");
     listas = [...listas, f]; ir("trancada/" + (listas.length - 1));
@@ -157,7 +157,7 @@
     <PastasTrancadas {tipo} aoAbrir={abrirLista} />
   {:else if info || (vista !== "busca" && vista !== "minha")}
     {#key fonte + refinos + ordem}
-      <Grade {fonte} {ordem} topo={64} ativa={!app.escolhendo} vazioTitulo={vista === "lixeira" ? "Nada na lixeira" : vista === "" ? "Pasta trancada vazia" : "Nada aqui"}
+      <Grade {fonte} {ordem} tituloGrupo={vista === "conferir" ? "A IA guardou sozinha" : ""} rotuloGrupo={vista === "conferir" ? "Primeiro, as que ela tem menos certeza" : ""} topo={64} ativa={!app.escolhendo} vazioTitulo={vista === "lixeira" ? "Nada na lixeira" : vista === "conferir" ? "Tudo conferido" : vista === "" ? "Pasta trancada vazia" : "Nada aqui"}
              vazioTexto={vista === "lixeira" ? "O que você apagar na Pasta trancada fica aqui até o prazo, e só aparece com a senha." : vista === "" ? "Em Fotos, selecione e toque no <b>cadeado</b>. O item some de todo o app e só aparece aqui, com a senha. O arquivo continua no mesmo lugar do HD."
                : vista === "minha" ? "Ponha itens com “Pôr numa pasta”, ou escreva no lápis o que a IA deve procurar." : vista === "busca" ? "Tente outras palavras. Funciona melhor com o que aparece na imagem." : ""} />
     {/key}

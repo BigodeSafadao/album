@@ -58,6 +58,7 @@
   import Privacidade from "./telas/Privacidade.svelte";
   import EscolherFotos from "./telas/EscolherFotos.svelte";
   import Favoritos from "./telas/Favoritos.svelte";
+  import Arrumar from "./telas/Arrumar.svelte";
   import Lixeira from "./telas/Lixeira.svelte";
   import { api } from "./lib/api.js";
   import { app, atualizarMotor } from "./lib/estado.svelte.js";
@@ -67,13 +68,13 @@
   const TELAS = ["inicio", "privacidade", "fotos", "favoritos", "albuns", "album", "arquivo", "lixeira", "bibliotecas",
                  "datas", "marcadores", "marcador", "pastas", "pasta", "trancada", "ferramentas", "copias", "backup",
                  "limpeza", "sembackup", "momentos", "momento", "periodo", "retrospectiva", "celular",
-                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao", "mapa", "lugar", "recepcao", "desempenho"];
+                 "busca", "parecidas", "ia", "explorar", "pessoas", "pessoa", "textos", "item", "iguais", "colecao", "mapa", "lugar", "recepcao", "desempenho", "arrumar"];
   const COM_ID = { album: "albuns", marcador: "marcadores", pasta: "pastas", sembackup: "backup", momento: "momentos",
                    periodo: "momentos", retrospectiva: "momentos", pessoa: "pessoas", item: "explorar" };
 
   // Entrar num lugar de dentro desliza para um lado; voltar, para o outro; trocar de item do menu, sobe de leve.
   const DENTRO = new Set([...Object.keys(COM_ID), "busca", "parecidas", "textos", "colecao", "lugar", "copias", "iguais", "backup", "limpeza", "ia", "recepcao", "desempenho",
-                          "datas", "celular", "bibliotecas", "privacidade", "favoritos", "pastas", "marcadores"]);
+                          "datas", "arrumar", "celular", "bibliotecas", "privacidade", "favoritos", "pastas", "marcadores"]);
   const nivel = (t) => (t === "pasta" || t === "marcador" || t === "sembackup" ? 2 : DENTRO.has(t) ? 1 : 0);
   let sentido = $state("lado");
 
@@ -205,6 +206,7 @@
     {#if app.rota.tela === "privacidade"}<section class="tela"><Privacidade /></section>{/if}
     {#if app.rota.tela === "favoritos"}<section class="tela"><Favoritos /></section>{/if}
     {#if app.rota.tela === "arquivo"}<section class="tela"><Arquivo /></section>{/if}
+    {#if app.rota.tela === "arrumar"}<section class="tela"><Arrumar /></section>{/if}
     {#if app.rota.tela === "lixeira"}<section class="tela"><Lixeira /></section>{/if}
     {#if app.rota.tela === "albuns"}<section class="tela"><Albuns /></section>{/if}
     {#if app.rota.tela === "album"}<section class="tela"><Album id={app.rota.id} /></section>{/if}

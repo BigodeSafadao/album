@@ -35,6 +35,8 @@ export function comSelecao(nome) {
     case "slides": return apresentar({ ids, titulo: "" });
     case "video": return criarVideo({ ids, titulo: "" });
     case "pasta-trancada": app.dialogo = { tipo: "pasta-trancada", ids, aoTerminar: limpar }; return;
+    case "intima-sim": return corrigirTrancada(ids, true, limpar);
+    case "intima-nao": return corrigirTrancada(ids, false, limpar);
     case "nao-e-daqui": return naoEhDestaPasta(ids);
     case "destrancar": return tirarDaTrancada(ids, limpar);
     case "baixar": return baixarMidias(ids);
@@ -112,6 +114,16 @@ export async function moverParaTrancada(ids, aoTerminar) {
         avisar(`Movido para a pasta trancada (${ids.length.toLocaleString("pt-BR")})`);
       },
     };
+  } catch (e) { avisar(e.message); }
+}
+
+// Ensina a IA sem sair da Pasta trancada. "Não é" também devolve para Fotos.
+export async function corrigirTrancada(ids, sim, aoTerminar) {
+  try {
+    const r = await post("/api/trancada/corrigir", { ids, sim }), n = ids.length.toLocaleString("pt-BR");
+    aoTerminar && aoTerminar(); dadosMudaram();
+    avisar(sim ? `Confirmado (${n}): continua guardado` : `Não é íntimo (${n}): voltou para Fotos, e a IA aprende`, {
+      ms: 8000, rotulo: "Desfazer", acao: async () => { await post("/api/trancada/corrigir", { ids, sim: null, da_ia: r.da_ia }); dadosMudaram(); } });
   } catch (e) { avisar(e.message); }
 }
 

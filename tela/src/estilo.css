@@ -161,6 +161,8 @@ main { position: relative; overflow: hidden; }
 .visor.calmo .barra, .visor.calmo .seta { opacity: 0; }
 .visor .live-btn { border: 1px solid rgba(255,255,255,.6); color: #fff; background: transparent; border-radius: 14px;
   padding: 4px 12px; font-weight: 700; font-size: 12px; cursor: pointer; letter-spacing: .5px; }
+.visor .pilula-visor { border: 1px solid rgba(255,255,255,.5); color: #fff; background: rgba(0,0,0,.35); border-radius: 18px; font: inherit; font-size: 14px; padding: 7px 15px; cursor: pointer; white-space: nowrap; }
+.visor .pilula-visor:hover { background: rgba(255,255,255,.16); }
 .visor .live-btn.tocando { background: #fff; color: #000; }
 .visor .aviso { max-width: 460px; text-align: center; line-height: 1.6; color: #c4c7c5; padding: 20px; }
 .visor .aviso .btn { margin-top: 14px; }

@@ -7,6 +7,7 @@ Cada lista é uma "fonte" da linha do tempo, sempre com a senha aberta:
     trancada:hd:2:Fotos/Viagem       os arquivos desta pasta do HD (unidade 2)
     trancada:minha:3                 uma pasta sua
     trancada:busca:praia             a busca, só dentro dela
+    trancada:conferir                o que a IA guardou e você ainda não conferiu, começando pelo que ela tem menos certeza
     trancada:lixeira                 o que você apagou por aqui (não aparece na Lixeira comum, que abre sem senha)
 Com "trancada.foto" ou "trancada.video" no começo, só fotos ou só vídeos.
 """
@@ -29,6 +30,8 @@ ESTILOS = {"manga": "Mangá e quadrinhos", "desenho": "Desenhos", "video": "Víd
 ESTILO = "COALESCE((SELECT pv.estilo FROM privacidade pv WHERE pv.midia_id = m.id), 'foto')"
 NELA = f"{organizacao.BASE} AND m.trancada = 1 AND m.na_lixeira_em IS NULL"
 NA_LIXEIRA = f"{organizacao.BASE} AND m.trancada = 1 AND m.na_lixeira_em IS NOT NULL"
+CONFERIR = """EXISTS (SELECT 1 FROM privacidade_guardadas g WHERE g.midia_id = m.id AND g.liberada = 0)
+              AND NOT EXISTS (SELECT 1 FROM privacidade_respostas pr WHERE pr.midia_id = m.id)"""
 SEM_NOME_MINIMO = 4            # pessoa sem nome só vira pasta se aparecer pelo menos tantas vezes
 MAX_PASTAS_HD = 80
 
@@ -102,6 +105,8 @@ def registrar(app, s: SimpleNamespace) -> None:
             return NELA + so, ()
         if vista == "lixeira":
             return NA_LIXEIRA + so, ()
+        if vista == "conferir":
+            return f"{NELA}{so} AND {CONFERIR}", ()
         if vista == "pessoa" and valor.isdigit() and len(valor) < 18:
             return f"{NELA}{so} AND {ESTILO} = 'foto' AND m.id IN (SELECT r.midia_id FROM rostos r WHERE r.pessoa_id = ? AND r.w > 0)", (int(valor),)
         if vista == "estilo" and valor in ESTILOS:
@@ -126,6 +131,9 @@ def registrar(app, s: SimpleNamespace) -> None:
         _, vista, valor = separar(fonte)
         if vista == "busca":
             return ids_da_busca(valor)
+        if vista == "conferir":
+            return [r["id"] for r in consultar(f"""SELECT m.id FROM midias m LEFT JOIN privacidade p ON p.midia_id = m.id
+                                                   WHERE {NELA} AND {CONFERIR} ORDER BY COALESCE(p.nota, 0), m.id""")]
         return ids_da_pasta(pasta_ou_erro(valor)) if vista == "minha" else None
 
     s.filtro_trancada, s.relevancia_trancada = filtro, por_relevancia
@@ -159,7 +167,7 @@ def registrar(app, s: SimpleNamespace) -> None:
         lista = sorted(no_hd.items(), key=lambda x: -len(x[1]["ids"]))
         lixo = contar("trancada:lixeira")["n"]
         return {"total": contar(cab), "pessoas": [{**p, "fonte": f"{cab}:pessoa:{p['id']}"} for p in pessoas], "estilos": [e for e in estilos if e["n"]],
-                "lixeira": lixo, "no_hd_total": len(lista),
+                "lixeira": lixo, "conferir": contar(f"{cab}:conferir")["n"], "no_hd_total": len(lista),
                 "no_hd": [{"nome": pasta.rpartition("/")[2] or hds.get(bib, "HD"), "onde": " › ".join([hds.get(bib, "HD"), *pasta.split("/")[:-1]]) if pasta else "",
                            "n": len(x["ids"]), "capa": x["capa"], "fonte": f"{cab}:hd:{bib}:{pasta}"} for (bib, pasta), x in lista[:MAX_PASTAS_HD]]}
 
@@ -187,6 +195,8 @@ def registrar(app, s: SimpleNamespace) -> None:
             r["nome"] = ESTILOS[valor]
         elif vista == "lixeira":
             r["nome"] = "Lixeira da Pasta trancada"
+        elif vista == "conferir":
+            r["nome"] = "Conferir a IA"
         elif vista == "hd":
             bib, _, rel = valor.partition(":")
             hd = nomes_dos_hds().get(int(bib), "HD")

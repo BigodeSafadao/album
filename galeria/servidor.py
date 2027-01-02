@@ -41,7 +41,7 @@ from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
-from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19, rotas_v21, rotas_v22
+from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19, rotas_v21, rotas_v22, rotas_v23
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -3815,7 +3815,9 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                                     garantir_biblioteca=garantir_biblioteca, raizes=raizes, hash_conhecido=hash_conhecido,
                                     registrar_importados=registrar_importados, destino_importacao=destino_importacao,
                                     backup_estado=backup_estado, trava_inicio=trava_inicio, disco_conectado=disco_conectado,
-                                    erro_de_senha=erro_de_senha,
+                                    erro_de_senha=erro_de_senha, listar_pessoas_visiveis=listar_pessoas_visiveis, resumo_pessoa=resumo_pessoa,
+                                    duvidas_da_pessoa=duvidas_da_pessoa, duvidas_do_item=duvidas_do_item, listar_itens=listar_itens,
+                                    grupos_iguais=grupos_iguais,
                                     destrancada=DESBLOQUEADO.get, resultados_ia=resultados_ia,
                                     busca_refinando=lambda f: bool(ia_estado["resultados"].get(f) and ia_estado["resultados"][f][2]))
     rotas_v14.registrar(app, ferramentas_v14)
@@ -3824,6 +3826,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     rotas_v19.registrar(app, ferramentas_v14)
     rotas_v21.registrar(app, ferramentas_v14)
     rotas_v22.registrar(app, ferramentas_v14)
+    rotas_v23.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):
