@@ -14,7 +14,7 @@ export function comSelecao(nome) {
     case "favoritar": return acao(ids, g.selecaoFavorita() ? "desfavoritar" : "favoritar", limpar);
     case "arquivar": return acao(ids, tela === "arquivo" ? "desarquivar" : "arquivar", limpar);
     case "lixeira":
-      if (tela === "lixeira") return excluirParaSempre(ids, limpar);
+      if (tela === "lixeira" || (tela === "trancada" && app.trancada && app.trancada.vista === "lixeira")) return excluirParaSempre(ids, limpar);
       return acao(ids, "lixeira", limpar);
     case "restaurar": return acao(ids, "restaurar", limpar);
     case "excluir": return excluirParaSempre(ids, limpar);
@@ -34,6 +34,8 @@ export function comSelecao(nome) {
     case "trancar": return moverParaTrancada(ids, limpar);
     case "slides": return apresentar({ ids, titulo: "" });
     case "video": return criarVideo({ ids, titulo: "" });
+    case "pasta-trancada": app.dialogo = { tipo: "pasta-trancada", ids, aoTerminar: limpar }; return;
+    case "nao-e-daqui": return naoEhDestaPasta(ids);
     case "destrancar": return tirarDaTrancada(ids, limpar);
     case "baixar": return baixarMidias(ids);
     case "pasta": if (ids.length === 1) mostrarNaPasta(ids[0]); return;
@@ -110,6 +112,16 @@ export async function moverParaTrancada(ids, aoTerminar) {
         avisar(`Movido para a pasta trancada (${ids.length.toLocaleString("pt-BR")})`);
       },
     };
+  } catch (e) { avisar(e.message); }
+}
+
+async function naoEhDestaPasta(ids) {
+  const rota = `/api/trancada/pastas/${app.trancada.id}/itens`;
+  try {
+    await post(rota, { ids, sim: false });
+    limpar(); dadosMudaram();
+    avisar(`Saiu desta pasta (${ids.length.toLocaleString("pt-BR")}), mas continua na Pasta trancada`, {
+      rotulo: "Desfazer", acao: async () => { await post(rota, { ids, sim: true }); dadosMudaram(); } });
   } catch (e) { avisar(e.message); }
 }
 

@@ -25,6 +25,7 @@ export const app = $state({
   irNoMapa: null,       // { lat, lon } — abrir o mapa neste ponto
   versaoDados: 0,       // muda quando você organiza algo: as grades pedem tudo de novo
   novidades: 0,         // muda quando o motor lê fotos novas
+  trancada: null,       // dentro da Pasta trancada: { vista, id } da lista aberta ("" = tudo, "lixeira", "minha"...)
   escolhendo: null,     // { albumId } quando o "Adicionar fotos" do álbum está aberto
 });
 
@@ -74,7 +75,7 @@ export async function acao(ids, nome, aoTerminar) {
   try {
     await post("/api/midias/acao", { ids, acao: nome });
     const qtd = ids.length > 1 ? ` (${ids.length.toLocaleString("pt-BR")} itens)` : "";
-    avisar(MENSAGENS[nome] + qtd, {
+    avisar((nome === "lixeira" && app.rota.tela === "trancada" ? "Na lixeira da Pasta trancada" : MENSAGENS[nome]) + qtd, {
       rotulo: "Desfazer",
       acao: async () => { await post("/api/midias/acao", { ids, acao: DESFAZER[nome] }); dadosMudaram(); },
     });
@@ -85,9 +86,10 @@ export async function acao(ids, nome, aoTerminar) {
 
 // "Excluir para sempre": confere com o app, pergunta e só então manda para a Lixeira do Windows.
 export async function excluirParaSempre(ids, aoTerminar, tudo) {
+  const trancada = app.rota.tela === "trancada";
   try {
     const url = tudo ? "/api/lixeira/esvaziar" : "/api/lixeira/excluir";
-    const plano = await post(url, { ids, confirmar: false });
+    const plano = await post(url, { ids, trancada, confirmar: false });
     if (!plano.midias) { avisar("Nada para excluir."); return; }
     let texto = `${plano.midias.toLocaleString("pt-BR")} item(ns) — ${plano.arquivos.toLocaleString("pt-BR")} arquivo(s), contando cópias, vídeos de Live Photo e RAW — vão para a Lixeira do Windows. Dá para recuperar por lá enquanto ela não for esvaziada.`;
     const pastas = plano.por_pasta || [];
@@ -101,7 +103,7 @@ export async function excluirParaSempre(ids, aoTerminar, tudo) {
     app.dialogo = {
       tipo: "confirmar", titulo: "Excluir para sempre?", texto, botao: "Excluir para sempre", perigo: true,
       aoConfirmar: async () => {
-        const r = await post(url, { ids, confirmar: true });
+        const r = await post(url, { ids, trancada, confirmar: true });
         let msg = `${r.excluidas.toLocaleString("pt-BR")} item(ns) enviados para a Lixeira do Windows`;
         if (r.ficaram) msg += ` · ${r.ficaram} ficaram (HD desconectado ou erro)`;
         avisar(msg, { ms: 6000 });

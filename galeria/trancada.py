@@ -139,8 +139,8 @@ class Porteiro:
         with self._trava:
             return self._nova_sessao()
 
-    def aberta(self, token: str | None) -> bool:
-        """A sessão vale? Cada uso renova os 10 minutos."""
+    def aberta(self, token: str | None, renovar: bool = True) -> bool:
+        """A sessão vale? Cada uso (renovar) recomeça os 10 minutos."""
         if not token:
             return False
         with self._trava:
@@ -149,7 +149,8 @@ class Porteiro:
                 del self._sessoes[t]
             if token not in self._sessoes:
                 return False
-            self._sessoes[token] = agora + TEMPO_ABERTA
+            if renovar:
+                self._sessoes[token] = agora + TEMPO_ABERTA
             return True
 
     def fechar(self, token: str | None = None) -> None:

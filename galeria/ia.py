@@ -205,14 +205,19 @@ def vetor_da_busca(config: dict, texto: str, ajuste: dict, buscador=None, so_rap
     return _normalizar(v_en + v_pt), ingles
 
 
-def cortar_busca(ids, notas, ajuste: dict, maximo: int = 300, melhor_inteira: float | None = None) -> list[int]:
+def cortar_busca(ids, notas, ajuste: dict, maximo: int = 300, melhor_inteira: float | None = None, dentro=None) -> list[int]:
     """Ids (melhor primeiro) que se destacam da biblioteca para esta busca. ids/notas: TODAS as fotos.
-    melhor_inteira: a maior nota sem contar as partes (é ela que diz se a busca é "forte")."""
+    melhor_inteira: a maior nota sem contar as partes (é ela que diz se a busca é "forte").
+    dentro: máscara de quem pode sair no resultado. O que é "se destacar" continua medido pela biblioteca inteira."""
     import numpy as np
     if not len(ids):
         return []
     notas = np.asarray(notas, dtype=np.float32)
     media, desvio = float(notas.mean()), float(notas.std()) or 1e-6
+    if dentro is not None:
+        ids, notas = np.asarray(ids)[dentro], notas[dentro]
+        if not len(ids):
+            return []
     ordem = np.argsort(-notas)
     melhor = float(notas[ordem[0]])
     if (melhor if melhor_inteira is None else melhor_inteira) >= float(ajuste.get("forte", 9)):

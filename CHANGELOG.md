@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 0.21.0 — Pasta trancada organizada
+
+- A Pasta trancada abre já separada: por tipo (fotos, vídeos, mangá, desenhos, prints), por pessoa e por pasta do HD. Dá para ver só fotos ou só vídeos.
+- **Suas pastas** dentro dela: escreva o que procura e a IA enche sozinha, ou ponha os itens com a mão. "Não é daqui" tira, e a IA não põe de novo.
+- **Busca própria**, que olha só o que está lá dentro. O que você procura não fica no endereço nem no histórico.
+- **Apagar** funciona lá (um, vários ou a tecla Delete). Ela tem a própria lixeira, que só abre com a senha; a Lixeira comum não mostra nem esvazia esses itens.
+- Corrigido: sem uso por 10 minutos, ela agora tranca mesmo. Antes, a própria tela aberta renovava o tempo.
+
 ## 0.20.1 — vídeo ocupa a tela toda
 
 - O vídeo sempre aumenta até a borda da janela ou da tela cheia. Antes, o menor que o monitor ficava pequeno, no meio.

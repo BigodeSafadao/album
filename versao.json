@@ -1,10 +1,11 @@
 {
-  "versao": "0.20.1",
-  "tag": "v0.20.1",
+  "versao": "0.21.0",
+  "tag": "v0.21.0",
   "data": "2027-01-02",
   "notas": [
-    "Vídeos ocupam a tela toda, mesmo os menores que o monitor, e são ampliados com nitidez.",
-    "Vídeo em pé: as faixas pretas viram um fundo suave com a cor do próprio vídeo.",
-    "Botão para preencher a tela cortando as sobras (Z)."
+    "Pasta trancada já separada por tipo, pessoa e pasta do HD.",
+    "Crie pastas suas dentro dela: escreva o que procura e a IA enche sozinha.",
+    "Agora dá para apagar itens de dentro da Pasta trancada, que tem lixeira própria.",
+    "Busca só dentro dela, e tranca sozinha depois de 10 minutos sem uso."
   ]
 }

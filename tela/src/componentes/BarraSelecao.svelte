@@ -5,6 +5,7 @@
   import { numero } from "../lib/util.js";
 
   let tela = $derived(app.rota.tela);
+  let lixo = $derived(tela === "trancada" && !!app.trancada && app.trancada.vista === "lixeira");      // a lixeira de dentro dela
   let n = $derived(app.selecionados);
   let favorita = $derived.by(() => { n; return app.grade ? app.grade.selecaoFavorita() : false; });
 </script>
@@ -13,10 +14,13 @@
   <button class="icone" title="Cancelar seleção (Esc)" onclick={() => app.grade && app.grade.limparSelecao()}><Icone nome="fechar" /></button>
   <span class="contagem">{n === 1 ? "1 selecionado" : `${numero(n)} selecionados`}</span>
   <div class="espaco"></div>
-  {#if tela === "trancada"}
+  {#if tela === "trancada" && !lixo}
+    <button class="btn sec com-icone" title="Pôr numa pasta sua, aqui dentro" onclick={() => comSelecao("pasta-trancada")}><Icone nome="albumMais" tamanho={20} />Pôr numa pasta</button>
+    {#if app.trancada && app.trancada.vista === "minha"}<button class="btn sec com-icone" title="Sai desta pasta e a IA não põe de novo" onclick={() => comSelecao("nao-e-daqui")}><Icone nome="removerDoAlbum" tamanho={20} />Não é daqui</button>{/if}
     <button class="btn sec com-icone" onclick={() => comSelecao("destrancar")}><Icone nome="cadeadoAberto" tamanho={20} />Tirar da pasta trancada</button>
+    <button class="btn perigo com-icone" title="Mandar para a lixeira da Pasta trancada (Delete)" onclick={() => comSelecao("lixeira")}><Icone nome="lixeira" tamanho={20} />Apagar</button>
     <span class="divisor"></span>
-  {:else if tela === "lixeira"}
+  {:else if tela === "lixeira" || lixo}
     <button class="btn sec com-icone" onclick={() => comSelecao("restaurar")}><Icone nome="restaurar" tamanho={20} />Restaurar</button>
     <button class="btn perigo com-icone" onclick={() => comSelecao("excluir")}><Icone nome="excluirSempre" tamanho={20} />Excluir para sempre</button>
     <span class="divisor"></span>

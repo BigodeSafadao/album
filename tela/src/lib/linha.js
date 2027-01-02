@@ -191,7 +191,7 @@ export function criarLinha(op) {
   // ------------------------------------------------------------------ prévia guardada (abrir na hora)
   // A tela guarda os meses e as fotos dos primeiros meses (até ~15 mil) no próprio navegador do app. Ao abrir,
   // desenha com isso na hora e, em seguida, confere com o app: o que mudou é trocado, o resto fica como está.
-  const usaPrevia = !/^(busca|parecidas):/.test(fonte) && fonte !== "trancada";
+  const usaPrevia = !/^(busca|parecidas):/.test(fonte) && !fonte.startsWith("trancada");      // nada da Pasta trancada fica guardado no navegador
   const chavePrevia = `linha:${fonte}${ordem}`;
   let mesesBrutos = null, relogioPrevia = null;
   async function abrirPrevia() {
@@ -727,7 +727,7 @@ export function criarLinha(op) {
       e.preventDefault();
       mudarZoom(e.deltaY < 0 ? 1 : -1);
     }, { passive: false });
-    if (op.fonte === "lixeira") relogioLixeira = setInterval(atualizarDiasLixeira, 60000);   // vira o dia sozinho
+    if (op.fonte === "lixeira" || op.fonte === "trancada:lixeira") relogioLixeira = setInterval(atualizarDiasLixeira, 60000);   // vira o dia sozinho
     observador = new ResizeObserver(medir);
     observador.observe(rolagem);
     ligarBarra();

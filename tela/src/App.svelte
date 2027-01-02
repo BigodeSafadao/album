@@ -9,6 +9,7 @@
   import DialogoPessoa from "./componentes/DialogoPessoa.svelte";
   import DialogoItem from "./componentes/DialogoItem.svelte";
   import Item from "./telas/Item.svelte";
+  import DialogoPastaTrancada from "./componentes/DialogoPastaTrancada.svelte";
   import DialogoMarcador from "./componentes/DialogoMarcador.svelte";
   import Grade from "./componentes/Grade.svelte";
   import Nav from "./componentes/Nav.svelte";
@@ -113,15 +114,15 @@
     const g = app.grade;
     if (!g) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    const com = g.temSelecao() && app.rota.tela !== "trancada";
+    const trancada = app.rota.tela === "trancada", com = g.temSelecao();
     let feito = true;
     if (e.key === "Escape" && com) g.limparSelecao();
     else if (ctrl && (e.key === "a" || e.key === "A")) g.selecionarTudo();
     else if (ctrl && (e.key === "+" || e.key === "=")) g.mudarZoom(1);
     else if (ctrl && e.key === "-") g.mudarZoom(-1);
-    else if (com && !ctrl && (e.key === "f" || e.key === "F") && app.rota.tela !== "lixeira") comSelecao("favoritar");
+    else if (com && !ctrl && (e.key === "f" || e.key === "F") && !trancada && app.rota.tela !== "lixeira") comSelecao("favoritar");
     else if (com && e.key === "Delete") comSelecao("lixeira");
-    else if (com && e.shiftKey && e.key === "A" && app.rota.tela !== "lixeira") comSelecao("arquivar");
+    else if (com && e.shiftKey && e.key === "A" && !trancada && app.rota.tela !== "lixeira") comSelecao("arquivar");
     else if (com && e.shiftKey && e.key === "D") comSelecao("baixar");
     else {
       feito = false;
@@ -254,6 +255,7 @@
 <Atualizacao />
 {#if app.dialogo && app.dialogo.tipo === "pessoa"}<DialogoPessoa />{/if}
 {#if app.dialogo && app.dialogo.tipo === "item"}<DialogoItem />{/if}
+{#if app.dialogo && app.dialogo.tipo === "pasta-trancada"}<DialogoPastaTrancada />{/if}
 {#if app.dialogo && app.dialogo.tipo === "marcador"}<DialogoMarcador />{/if}
 {#if app.dialogo && app.dialogo.tipo === "lugar"}<DialogoLugar />{/if}
 {#if app.editor}{#key app.editor.id}<Editor />{/key}{/if}

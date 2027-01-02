@@ -41,7 +41,7 @@ from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
-from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19
+from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19, rotas_v21
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -258,6 +258,7 @@ class PedidoAlbum(BaseModel):
 class PedidoIds(BaseModel):
     ids: list[int] = []
     confirmar: bool = False
+    trancada: bool = False
 
 
 class PedidoBiblioteca(BaseModel):
@@ -1022,8 +1023,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     # ------------------------------------------------------------------ linha do tempo (Etapa 3)
 
     def fonte_ou_erro(fonte: str) -> tuple[str, tuple]:
-        if fonte == "trancada" and not DESBLOQUEADO.get():
-            raise HTTPException(403, "Pasta trancada: digite a senha.")
+        if rotas_v21.eh_trancada(fonte):
+            return ferramentas_v14.filtro_trancada(fonte)          # confere a senha
         if fonte.startswith(("busca:", "parecidas:", "item:", "colecao:")):
             ids = resultados_ia(fonte)
             return (f"{organizacao.BASE} AND {organizacao.SEM_LIXEIRA} AND m.id IN (SELECT value FROM json_each(?))",
@@ -1039,9 +1040,11 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         o mais antigo primeiro. Busca e parecidas em "relevancia": um grupo só, a mais parecida primeiro."""
         if not ordem:
             return "m.data_local", "DESC", "m.data_local DESC, m.id DESC", ()
-        if ordem == "saida" and fonte == "lixeira":
+        if ordem == "saida" and fonte in ("lixeira", "trancada:lixeira"):
             col = "replace(m.na_lixeira_em, ' ', 'T')"
             return col, "ASC", f"{col} ASC, m.id ASC", ()
+        if ordem == "relevancia" and rotas_v21.eh_trancada(fonte) and (ids := ferramentas_v14.relevancia_trancada(fonte)) is not None:
+            return "NULL", "ASC", "instr(?, ',' || m.id || ',')", ("," + ",".join(map(str, ids)) + ",",)
         if ordem == "relevancia" and fonte.startswith(("busca:", "parecidas:", "item:", "colecao:")):
             posicoes = "," + ",".join(map(str, resultados_ia(fonte))) + ","
             return "NULL", "ASC", "instr(?, ',' || m.id || ',')", (posicoes,)
@@ -1056,7 +1059,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         meses = consultar(f"""SELECT COALESCE(substr({col}, 1, 7), '') AS mes, COUNT(*) AS n
                                FROM midias m WHERE {filtro_fonte} GROUP BY 1 ORDER BY 1 {sentido}""", params_fonte)
         r = {"total": sum(x["n"] for x in meses), "meses": [[x["mes"], x["n"]] for x in meses]}
-        if fonte == "lixeira":       # para o contador de dias de cada item (1 até o prazo)
+        if fonte in ("lixeira", "trancada:lixeira"):       # para o contador de dias de cada item (1 até o prazo)
             r["prazo_lixeira"] = int(carregar_config(estado().pastas).get("lixeira_dias") or 0)
         return r
 
@@ -1066,7 +1069,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         [id, data_local, largura, altura, é_vídeo, duração_ms, cor_média, marcas]
         e, na Lixeira, mais um: quando foi para a lixeira (para contar os dias)."""
         filtro_fonte, params_fonte = fonte_ou_erro(fonte)
-        lixeira = fonte == "lixeira"
+        lixeira = fonte in ("lixeira", "trancada:lixeira")
         col, _, ordenar, params_ordem = coluna_da_linha(fonte, ordem)
         resposta = {}
         for mes in [x for x in meses.split(",")][:24]:
@@ -1150,8 +1153,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         if pedido.acao not in organizacao.ACOES:
             raise HTTPException(400, f"Ação desconhecida: {pedido.acao}")
         ids = visiveis(pedido.ids)
-        if pedido.acao in ("lixeira", "restaurar", "arquivar", "desarquivar"):
-            # Na pasta trancada só dá para tirar da pasta (para a foto não sumir num lugar escondido).
+        if pedido.acao in ("arquivar", "desarquivar"):
+            # Arquivar não faz sentido na pasta trancada. A lixeira faz: ela tem a própria (rotas_v21), que também pede a senha.
             presas = set(visiveis_sem_senha(ids))
             ids = [i for i in ids if i not in presas]
         r = {"alteradas": escrever(organizacao.aplicar_acao, ids, pedido.acao)}
@@ -1864,8 +1867,9 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         Lixeira do Windows (exceção à Regra 1, pedida pelo Wesley)."""
         e = estado()
         mapa = raizes()
+        permitidos = visiveis(pedido.ids)          # as da pasta trancada, só com a senha
         return escrever(lambda con: organizacao.excluir_para_sempre(
-            con, list(dict.fromkeys(pedido.ids)), mapa, e.pastas.miniaturas, mandar_para_lixeira,
+            con, permitidos, mapa, e.pastas.miniaturas, mandar_para_lixeira,
             pedido.confirmar))
 
     @app.get("/api/lixeira/info")
@@ -1894,7 +1898,10 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
 
     @app.post("/api/lixeira/esvaziar")
     def esvaziar_lixeira(pedido: PedidoIds):
-        ids = [r["id"] for r in consultar("SELECT id FROM midias WHERE na_lixeira_em IS NOT NULL")]
+        """A Lixeira comum não mostra o que foi apagado na Pasta trancada, então também não apaga. De lá, só com a senha."""
+        if pedido.trancada and not DESBLOQUEADO.get():
+            raise HTTPException(403, "Pasta trancada: digite a senha.")
+        ids = [r["id"] for r in consultar("SELECT id FROM midias WHERE na_lixeira_em IS NOT NULL AND trancada = ?", (int(pedido.trancada),))]
         return excluir_para_sempre(PedidoIds(ids=ids, confirmar=pedido.confirmar))
 
     @app.post("/api/midias/{midia_id}/mostrar-na-pasta")
@@ -2912,8 +2919,9 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             threading.Thread(target=abrir, name="ia-refinar", daemon=True).start()
         return None
 
-    def resultados_ia(fonte: str) -> list[int]:
-        """Ids da busca (mais parecida primeiro). Guarda as últimas buscas para a tela rolar sem recalcular."""
+    def resultados_ia(fonte: str, so_trancadas: bool = False) -> list[int]:
+        """Ids da busca (mais parecida primeiro). Guarda as últimas buscas para a tela rolar sem recalcular.
+        so_trancadas: compara só as da pasta trancada entre si (a busca de dentro dela)."""
         if fonte.startswith("item:"):              # item ensinado: funciona mesmo com a IA desligada depois
             return ids_do_item(item_ou_erro(fonte[5:])["id"])
         e = estado()
@@ -2937,6 +2945,11 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                           json.dumps(ia.ajuste_busca(config), sort_keys=True))
         cache = ia_estado["resultados"]
         vetor2 = None
+        nela = None
+        if so_trancadas:
+            fonte = "trancada " + fonte                # guardada à parte: a busca comum nunca lê esta resposta
+            nela = {r["id"] for r in consultar("SELECT id FROM midias WHERE trancada = 1 AND na_lixeira_em IS NULL")}
+            assinatura = (*assinatura, hash(frozenset(nela)))
         if fonte in cache and cache[fonte][0] == assinatura:
             if not cache[fonte][2]:
                 return cache[fonte][1]
@@ -2972,8 +2985,14 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 ids_texto = texto_mod.buscar(e.con, valor) if tipo == "busca" else []      # (coleção: só o que aparece)
             # Fotos com essas palavras ESCRITAS (prints, documentos) vêm primeiro; depois as que a IA acha que
             # mostram aquilo (só as que se destacam da biblioteca).
+            maximo, dentro = ia.MAX_RESULTADOS, None
+            if nela is not None:
+                import numpy as np
+                dentro = np.isin(np.asarray(ids_todos), np.fromiter(nela, dtype=np.int64, count=len(nela)))
+                inteira, maximo = None, 4 * maximo
+                ids_texto = [i for i in ids_texto if i in nela]
             ja = set(ids_texto)
-            ids = ids_texto + [i for i in ia.cortar_busca(ids_todos, notas, ajuste, ia.MAX_RESULTADOS, inteira) if i not in ja]
+            ids = ids_texto + [i for i in ia.cortar_busca(ids_todos, notas, ajuste, maximo, inteira, dentro) if i not in ja]
         elif tipo == "parecidas" and valor.isdigit() and int(valor) < 2 ** 63:
             with e.trava:
                 linha = e.con.execute("SELECT vetor FROM ia_vetores WHERE midia_id = ? AND modelo = ? AND vetor IS NOT NULL",
@@ -3788,15 +3807,21 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                                     original_ou_erro=original_ou_erro, faixas_de=faixas_de, arquivo_do_video=arquivo_do_video,
                                     garantir_biblioteca=garantir_biblioteca, raizes=raizes, hash_conhecido=hash_conhecido,
                                     registrar_importados=registrar_importados, destino_importacao=destino_importacao,
-                                    destrancada=DESBLOQUEADO.get)
+                                    destrancada=DESBLOQUEADO.get, resultados_ia=resultados_ia,
+                                    busca_refinando=lambda f: bool(ia_estado["resultados"].get(f) and ia_estado["resultados"][f][2]))
     rotas_v14.registrar(app, ferramentas_v14)
     rotas_v15.registrar(app, ferramentas_v14)
     rotas_v18.registrar(app, ferramentas_v14)
     rotas_v19.registrar(app, ferramentas_v14)
+    rotas_v21.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):
-        aberta = estado().porteiro.aberta(pedido.cookies.get(COOKIE_TRANCADA))
+        # Só o uso de verdade renova os 10 minutos. As consultas que a tela faz sozinha, não: senão ela nunca trancaria.
+        caminho = pedido.url.path
+        usando = caminho.startswith(("/api/midias", "/api/linha", "/api/rostos", "/api/trancada", "/api/privacidade", "/api/ids")) \
+            and (caminho != "/api/trancada/estado" or "usando" in pedido.query_params)
+        aberta = estado().porteiro.aberta(pedido.cookies.get(COOKIE_TRANCADA), renovar=usando)
         token = DESBLOQUEADO.set(aberta)
         try:
             return await seguinte(pedido)

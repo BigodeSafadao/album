@@ -13,6 +13,7 @@
   const FORMATOS_NAVEGADOR = new Set(["JPEG", "PNG", "GIF", "WEBP", "AVIF", "BMP"]);
   const grade = app.visor.grade;
   const tela = app.rota.tela;
+  const lixoTrancada = tela === "trancada" && !!app.trancada && app.trancada.vista === "lixeira";      // a lixeira de dentro da Pasta trancada
 
   let el, area;
   let atual = $state(null);             // { id, chave, i }
@@ -495,7 +496,7 @@
   }
   function lixeira() {
     if (!det) return;
-    if (tela === "lixeira") return excluirParaSempre([det.id], () => {});
+    if (tela === "lixeira" || lixoTrancada) return excluirParaSempre([det.id], () => {});
     return tirarDaTela(() => acao([det.id], "lixeira"));
   }
   function restaurar() { if (det) tirarDaTela(() => acao([det.id], "restaurar")); }
@@ -584,7 +585,7 @@
     else if (k === "-") zoomEm(zoom / 1.6);
     else if (k === "0") zoomEm(1);
     else if (k === "f" || k === "F") { if (tela !== "lixeira" && tela !== "trancada") favoritar(); }
-    else if (k === "Delete") { if (tela !== "trancada") lixeira(); }
+    else if (k === "Delete") lixeira();
     else if (k === "A" && e.shiftKey) { if (tela !== "lixeira" && tela !== "trancada") arquivar(); }
     else if (k === "D" && e.shiftKey) { atual && baixarMidias([atual.id]); }
     else if (k === " ") {
@@ -645,9 +646,10 @@
         <button class="icone" title="Afastar (−)" onclick={() => zoomEm(zoom / 1.6)}><Icone nome="afastar" /></button>
         <button class="icone" title="Aproximar (+)" onclick={() => zoomEm(zoom * 1.6)}><Icone nome="aproximar" /></button>
       {/if}
-      {#if tela === "trancada"}
+      {#if tela === "trancada" && !lixoTrancada}
         <button class="icone" title="Tirar da pasta trancada" onclick={destrancar}><Icone nome="cadeadoAberto" /></button>
-      {:else if tela === "lixeira"}
+        <button class="icone perigoso" title="Apagar: vai para a lixeira da Pasta trancada (Delete)" onclick={lixeira}><Icone nome="lixeira" /></button>
+      {:else if tela === "lixeira" || lixoTrancada}
         <button class="icone" title="Restaurar" onclick={restaurar}><Icone nome="restaurar" /></button>
         <button class="icone perigoso" title="Excluir para sempre (Delete)" onclick={lixeira}><Icone nome="excluirSempre" /></button>
       {:else}
