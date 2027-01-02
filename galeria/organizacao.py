@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from galeria import caminhos
 from galeria.datas import _fuso_de_texto
-from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_video
+from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_quadros, caminho_video
 
 log = logging.getLogger(__name__)
 
@@ -429,7 +429,7 @@ def excluir_para_sempre(con: sqlite3.Connection, ids: list[int], raizes: dict[in
         for arq in (pasta_miniaturas.parent / "aprimoradas" / m["hash"][:2] / f"{m['hash']}.jpg",
                     caminho_miniatura(pasta_miniaturas, m["hash"], "m"),
                     caminho_miniatura(pasta_miniaturas, m["hash"], "p"),
-                    caminho_video(pasta_miniaturas, m["hash"]), caminho_previa_video(pasta_miniaturas, m["hash"])):
+                    caminho_video(pasta_miniaturas, m["hash"]), caminho_previa_video(pasta_miniaturas, m["hash"]), caminho_quadros(pasta_miniaturas, m["hash"])):
             try:
                 arq.unlink(missing_ok=True)
             except OSError:

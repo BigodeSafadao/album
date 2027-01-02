@@ -567,6 +567,7 @@
       if (contagem) pararContagem();
       else if (menu) menu = false; else if (zoom > 1.01) zoomEm(1); else fechar();
     }
+    else if (player && (k === "q" || k === "Q")) player.melhorar();
     else if (player && (k === "j" || k === "J")) player.pular(-10);
     else if (player && (k === "l" || k === "L")) player.pular(10);
     else if (player && (k === "m" || k === "M")) player.mudo();

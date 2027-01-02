@@ -2004,6 +2004,21 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         return FileResponse(caminho, media_type="image/webp",
                             headers={"Cache-Control": "no-store"} if m["trancada"] else CACHE_ETERNO)
 
+    @app.get("/api/midias/{midia_id}/quadros")
+    def quadros_do_video(midia_id: int, folha: bool = False):
+        """A prévia do vídeo inteiro: 12 (ou 24) quadros numa folha só. Sem ?folha, diz quantos são."""
+        from galeria.quadros import caminho_quadros
+        m = buscar_midia(midia_id)
+        r = consultar("SELECT quantos, colunas FROM video_quadros WHERE midia_id = ? AND quantos > 0", (midia_id,))
+        arquivo = caminho_quadros(estado().pastas.miniaturas, m["hash"])
+        if not r or not arquivo.exists():
+            if folha:
+                raise HTTPException(404, "Ainda sem quadros.")
+            return {"quantos": 0, "colunas": 0}
+        if not folha:
+            return {"quantos": r[0]["quantos"], "colunas": r[0]["colunas"]}
+        return FileResponse(arquivo, media_type="image/webp", headers={"Cache-Control": "no-store"} if m["trancada"] else CACHE_ETERNO)
+
     vagas_previa = threading.Semaphore(2)   # no máximo 2 prévias sendo feitas ao mesmo tempo
 
     @app.get("/api/midias/{midia_id}/previa-video")
@@ -2215,6 +2230,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def criar_senha_trancada(pedido: PedidoSenha):
         e = estado()
         codigo = escrever(lambda con: erro_de_senha(lambda: trancada.criar_senha(con, pedido.senha or "")))
+        if carregar_config(e.pastas).get("ia_ligada"):
+            e.motor.enfileirar("privacidade", {}, prioridade=2)          # com a senha, a IA já pode guardar sozinha
         return com_sessao({"codigo": codigo}, e.porteiro.criar_sessao())
 
     @app.post("/api/trancada/abrir")
@@ -2257,6 +2274,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     def tirar_da_trancada(pedido: PedidoIds):
         if not DESBLOQUEADO.get():
             raise HTTPException(403, "Pasta trancada: digite a senha.")
+        from galeria import privacidade
+        escrever(privacidade.liberar, pedido.ids)
         return {"liberadas": escrever(trancada.destrancar, pedido.ids)}
 
     # ------------------------------------------------------------------ ferramentas (Etapa 4.3)
@@ -2773,6 +2792,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             ia.BUSCADOR.soltar()
         if pedido.placa is not None:
             config["ia_placa"] = pedido.placa
+            log.info("Placa de vídeo nas IAs: %s pela tela", "ligada" if pedido.placa else "desligada")
             if pedido.placa:
                 e.motor.enfileirar("medir_placa", {}, prioridade=3)
         if pedido.ligada is not None:
@@ -3767,7 +3787,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     ferramentas_v14.__dict__.update(estado=estado, consultar=consultar, buscar_midia=buscar_midia, visiveis=visiveis, escrever=escrever,
                                     original_ou_erro=original_ou_erro, faixas_de=faixas_de, arquivo_do_video=arquivo_do_video,
                                     garantir_biblioteca=garantir_biblioteca, raizes=raizes, hash_conhecido=hash_conhecido,
-                                    registrar_importados=registrar_importados, destino_importacao=destino_importacao)
+                                    registrar_importados=registrar_importados, destino_importacao=destino_importacao,
+                                    destrancada=DESBLOQUEADO.get)
     rotas_v14.registrar(app, ferramentas_v14)
     rotas_v15.registrar(app, ferramentas_v14)
     rotas_v18.registrar(app, ferramentas_v14)

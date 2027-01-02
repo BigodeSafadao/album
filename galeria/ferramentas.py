@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from galeria import caminhos
-from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_video
+from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_quadros, caminho_video
 from galeria.organizacao import BASE, SEM_LIXEIRA, _lotes, _marcas
 
 log = logging.getLogger(__name__)
@@ -296,7 +296,7 @@ def _apagar_midias(con: sqlite3.Connection, ids: list[int], pasta_miniaturas: Pa
         n += con.execute(f"DELETE FROM midias WHERE id IN ({m})", lote).rowcount
         for h in hashes:
             for arq in (caminho_miniatura(pasta_miniaturas, h, "m"), caminho_miniatura(pasta_miniaturas, h, "p"),
-                        caminho_video(pasta_miniaturas, h), caminho_previa_video(pasta_miniaturas, h)):
+                        caminho_video(pasta_miniaturas, h), caminho_previa_video(pasta_miniaturas, h), caminho_quadros(pasta_miniaturas, h)):
                 try:
                     arq.unlink(missing_ok=True)
                 except OSError:
@@ -362,7 +362,7 @@ def resumo_cache(con: sqlite3.Connection, pasta_miniaturas: Path) -> dict:
                     continue
                 rel = os.path.relpath(e.path, pasta_miniaturas).replace("\\", "/")
                 topo = rel.split("/", 1)[0]
-                parte = topo if topo in ("videos", "previas", "rostos") else "miniaturas"
+                parte = "previas" if topo == "quadros" else topo if topo in ("videos", "previas", "rostos") else "miniaturas"
                 partes[parte] += e.stat(follow_symlinks=False).st_size
                 arquivos += 1
             except OSError:
@@ -413,6 +413,7 @@ def limpar_cache_todo(con: sqlite3.Connection, pasta_miniaturas: Path, raizes_co
                 tirar(p)
             if m["tipo"] == "video":
                 tirar(caminho_previa_video(pasta_miniaturas, m["hash"]))
+                tirar(caminho_quadros(pasta_miniaturas, m["hash"]))
             ids_mini.append(m["id"])
         if apagar_videos and m["tipo"] == "video":
             v = caminho_video(pasta_miniaturas, m["hash"])
@@ -422,6 +423,7 @@ def limpar_cache_todo(con: sqlite3.Connection, pasta_miniaturas: Path, raizes_co
     con.execute("BEGIN IMMEDIATE")
     try:
         con.executemany("UPDATE midias SET miniatura_status = 'pendente' WHERE id = ?", [(i,) for i in ids_mini])
+        con.executemany("UPDATE video_quadros SET quantos = 0, v1 = NULL, v2 = NULL WHERE midia_id = ?", [(i,) for i in ids_mini])
         con.executemany("UPDATE midias SET video_status = 'pendente' WHERE id = ? AND video_status = 'ok'",
                         [(i,) for i in ids_video])
         con.execute("COMMIT")

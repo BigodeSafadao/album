@@ -148,11 +148,7 @@
           {#if s.texto_ligado && s.textos.com_texto}<button class="btn sec" onclick={() => ir("textos")}><Icone nome="texto" tamanho={18} />Prints e documentos</button>{/if}
         </div>
       {/if}
-      <label class="linha-ia" style="margin-top:14px">
-        <input type="checkbox" checked={s.placa} onchange={(e) => mudar({ placa: e.currentTarget.checked })} />
-        <div>Usar a placa de vídeo <span class="meta">({s.onde ? "agora: " + s.onde : "—"})</span>
-          <div class="meta">O app testa cada IA e só usa a placa onde ela ganha e acerta. Veja em <a href="#/desempenho">Desempenho</a>.</div></div>
-      </label>
+      <p class="meta" style="margin-top:14px">Placa de vídeo: {s.placa ? "ligada" : "desligada"}. Para mudar, vá em <a href="#/desempenho">Desempenho</a>.</p>
     </div>
     <CartaoAprimorar />
     {#if diario}

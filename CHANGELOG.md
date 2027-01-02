@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 0.20.0 — vídeos por inteiro e privacidade que guarda sozinha
+
+- **Vídeos**: a IA olha 12 quadros espalhados de cada vídeo (24 acima de 30 minutos), e não mais um só. Busca, legendas, itens e privacidade usam
+  todos. Ao passar o mouse, a prévia percorre o vídeo do começo ao fim. Depois de olhado, vídeo comum também pode aparecer no Início.
+- **Privacidade**: com a senha da Pasta trancada criada, a IA guarda lá sozinha o que achar íntimo. "Não é" devolve a foto e ensina a IA. O que
+  você tirar com a mão ela não guarda de novo, e dá para devolver tudo de uma vez. Nenhum arquivo muda de lugar no HD.
+- **Grupos** na Privacidade: por pessoa, mangá, desenhos, vídeos e prints, com resposta para o grupo inteiro.
+- **Varinha no player** (tecla Q): nitidez, luz e cor na hora, pela placa de vídeo, sem criar arquivo.
+- **Placa de vídeo nas IAs**: clicar no texto da opção não desliga mais, e a mudança avisa na tela com "Desfazer".
+
 ## 0.19.2 — legenda dos vídeos
 
 - Vídeo não ganha mais legenda de documento, print ou logotipo por causa do quadro de abertura.

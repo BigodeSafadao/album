@@ -6,6 +6,7 @@
 // é nossa (o navegador não sabe a duração de um vídeo que ainda está sendo preparado).
 import { api, post } from "./api.js";
 import { svg } from "./icones.js";
+import { melhorarImagem } from "./melhorar.js";
 import { duracao, Prefs } from "./util.js";
 
 let hevcNaoToca = false;          // a 1ª vez que o HEVC falhar, os próximos já vão convertidos
@@ -72,6 +73,7 @@ export async function criarPlayer(caixa, id, op = {}) {
         <span class="carga" title="Quanto do vídeo já está carregado"></span>
         <span class="espaco"></span>
         <button data-a="seguinte" class="seguinte" title="Próximo episódio">${svg("seguinte")}<span></span></button>
+        <button data-a="melhorar" title="Melhorar a imagem: nitidez, luz e cor, na hora (Q)">${svg("varinha")}</button>
         <button data-a="audio" title="Idioma do áudio">${svg("audio")}</button>
         <button data-a="legenda" title="Legendas (C)">${svg("legenda")}</button>
         <button data-a="tela" title="Tela cheia (Enter)">${svg("telaCheia")}</button>
@@ -359,6 +361,8 @@ export async function criarPlayer(caixa, id, op = {}) {
           if (jeito === "direto") { jeito = "hls"; sessao = null; v.removeAttribute("src"); }
           if (hls) { hls.destroy(); hls = null; trecho = null; }
           carregar(onde); });
+    } else if (acao === "melhorar") {
+      melhorar();
     } else if (acao === "legenda") {
       abrirMenu("Legendas", [{ nome: "Desligadas", valor: null },
         ...f.legendas.filter((x) => x.texto).map((x) => ({ nome: x.nome + (x.forcada ? " (só falas estrangeiras)" : ""), valor: x.indice }))],
@@ -371,7 +375,18 @@ export async function criarPlayer(caixa, id, op = {}) {
   });
   $(".vol").addEventListener("click", (e) => e.stopPropagation());
 
+  // v0.20.0: nitidez, luz e cor na hora. A escolha vale para os próximos vídeos.
+  let pararMelhora = null;
+  function melhorar(sim = !pararMelhora, falar = true) {
+    if (pararMelhora) { pararMelhora(); pararMelhora = null; }
+    if (sim) pararMelhora = melhorarImagem(v);
+    if (sim && !pararMelhora && falar && op.avisar) op.avisar("Este PC não conseguiu melhorar a imagem.");
+    $('[data-a="melhorar"]').classList.toggle("ligado", !!pararMelhora);
+    Prefs.gravar("video.melhorar", !!pararMelhora);
+    if (falar && pararMelhora && op.avisar) op.avisar("Imagem melhorada: nitidez, luz e cor. Clique de novo para comparar.");
+  }
   function destruir() {
+    if (pararMelhora) pararMelhora();
     if (destruido) return;
     destruido = true;
     cancelAnimationFrame(animacao);
@@ -386,6 +401,7 @@ export async function criarPlayer(caixa, id, op = {}) {
   }
 
   // ------------------------------------------------------------------ começar
+  if (Prefs.ler("video.melhorar", false)) melhorar(true, false);
   if (legenda != null) usarLegenda(legenda); else $('[data-a="legenda"]').classList.remove("ligado");
   const salvo = Prefs.ler("pos." + id, null);
   if (salvo && salvo < D - 60) {
@@ -394,7 +410,7 @@ export async function criarPlayer(caixa, id, op = {}) {
   } else carregar(0);
 
   return {
-    video: v, destruir, telaCheia,
+    video: v, destruir, telaCheia, melhorar: () => melhorar(),
     alternar: () => { if (v.paused) v.play(); else v.pause(); },
     pular,
     mudo: () => mudo(),

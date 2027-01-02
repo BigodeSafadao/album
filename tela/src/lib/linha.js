@@ -592,12 +592,41 @@ export function criarLinha(op) {
 
   // ------------------------------------------------------------------ prévia de vídeo ao passar o mouse
 
-  let sobMouse = null, previaTimer = null, previa = null;
+  let sobMouse = null, previaTimer = null, previa = null, previaPasso = null;
+
+  // v0.20.0: os quadros do vídeo inteiro, um atrás do outro, com uma barrinha por quadro. false = este vídeo ainda não tem.
+  async function previaDeQuadros(t, id) {
+    const q = await api(`/api/midias/${id}/quadros`).catch(() => null);
+    if (sobMouse !== t || !t.isConnected) return true;
+    if (!q || !q.quantos) return false;
+    const url = `/api/midias/${id}/quadros?folha=true`, img = new Image();
+    img.src = url;
+    try { await img.decode(); } catch (e) { return false; }
+    if (sobMouse !== t || !t.isConnected) return true;
+    const d = document.createElement("div"), linhas = Math.ceil(q.quantos / q.colunas);
+    d.className = "previa-quadros";
+    d.innerHTML = `<div class="quadro-video"></div><div class="passos">${"<i></i>".repeat(q.quantos)}</div>`;
+    const quadro = d.firstChild, passos = [...d.lastChild.children];
+    // Cada quadro preenche a miniatura sem esticar, cortando as sobras como ela.
+    const L = t.clientWidth, A = t.clientHeight, w = img.naturalWidth / q.colunas, h = img.naturalHeight / linhas, e = Math.max(L / w, A / h);
+    quadro.style.cssText = `width:${w * e}px;height:${h * e}px;left:${(L - w * e) / 2}px;top:${(A - h * e) / 2}px;background-image:url("${url}");background-size:${w * e * q.colunas}px ${h * e * linhas}px`;
+    let k = -1;
+    const passo = () => {
+      k = (k + 1) % q.quantos;
+      quadro.style.backgroundPosition = `${-(k % q.colunas) * w * e}px ${-Math.floor(k / q.colunas) * h * e}px`;
+      passos.forEach((p, n) => p.classList.toggle("feito", n <= k));
+    };
+    passo();
+    t.appendChild(d); previa = d;
+    previaPasso = setInterval(passo, q.quantos > 12 ? 550 : 750);
+    return true;
+  }
 
   function pararPrevia() {
     clearTimeout(previaTimer);
+    clearInterval(previaPasso);
     if (previa) {
-      previa.removeAttribute("src"); previa.load();   // solta a conexão com o app na hora
+      if (previa.load) { previa.removeAttribute("src"); previa.load(); }   // solta a conexão com o app na hora
       previa.remove(); previa = null;
     }
   }
@@ -613,7 +642,9 @@ export function criarLinha(op) {
     const it = m && m.itens && m.itens[+t.dataset.i];
     if (!it || !it[VIDEO]) return;
     // espera um instante: passar o mouse por cima de passagem não começa a tocar nada
-    previaTimer = setTimeout(() => {
+    previaTimer = setTimeout(async () => {
+      if (sobMouse !== t || !t.isConnected) return;
+      if (await previaDeQuadros(t, it[ID])) return;
       if (sobMouse !== t || !t.isConnected) return;
       const v = document.createElement("video");
       v.className = "previa"; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;

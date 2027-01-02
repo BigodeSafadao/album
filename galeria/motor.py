@@ -49,10 +49,10 @@ log = logging.getLogger(__name__)
 INTERVALO_MONITOR = 5.0
 ESPERA_VIGIA = 4.0
 REVARRER_A_CADA_HORAS = 6
-TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais", "aprimorar", "medir_placa"}
+TAREFAS_PESADAS = {"gerar_miniaturas", "preparar_videos", "ia", "rostos", "texto", "ia_partes", "rostos_de_perto", "ia_reforco", "quase_iguais", "aprimorar", "medir_placa", "quadros", "quadros_reforco"}
 ESPERA_TELA_CHEIA = 15.0
 # Trabalhos de IA que podem andar lado a lado (só se o teste de desempenho mostrar que compensa neste PC).
-LADO_A_LADO = ("ia_reforco", "ia_partes", "rostos_de_perto", "texto", "aprimorar")
+LADO_A_LADO = ("ia_reforco", "ia_partes", "rostos_de_perto", "texto", "aprimorar", "quadros", "quadros_reforco")
 TAREFAS_IA = {"ia", "rostos", *LADO_A_LADO}
 
 
@@ -126,7 +126,7 @@ class Motor:
                 self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
         with self.trava:             # fila guardada por uma versão anterior à 0.10.1: entra na ordem nova
             self.con.execute("DELETE FROM tarefas WHERE status = 'pendente' AND tipo IN "
-                             "('gerar_miniaturas', 'preparar_videos', 'texto', 'ia_partes', 'ia_reforco', 'rostos_de_perto', 'quase_iguais')")
+                             "('gerar_miniaturas', 'preparar_videos', 'texto', 'ia_partes', 'ia_reforco', 'rostos_de_perto', 'quase_iguais', 'quadros', 'quadros_reforco')")
         self.enfileirar("processar_pendentes", {})
         self._enfileirar_etapa2()
         self.enfileirar("lixeira_automatica", {}, prioridade=-3)
@@ -178,6 +178,7 @@ class Motor:
             self.enfileirar("medir_placa", {}, prioridade=-1)
             self.enfileirar("ia", {}, prioridade=-2)       # antes de converter vídeos (que pode levar horas)
         self.enfileirar("gerar_miniaturas", {"quais": "videos"}, prioridade=-5)
+        self.enfileirar("quadros", {}, prioridade=-5.5)
         self.enfileirar("preparar_videos", {}, prioridade=-7)
 
     @property
@@ -502,13 +503,36 @@ class Motor:
                 if placa.PLACA.medida(arquivo) is None:
                     progresso.fase, progresso.atual = "medindo_placa", nome
                     placa.PLACA.medir(arquivo, formas)
+        elif tipo == "quadros":
+            from galeria import ia, quadros
+            if not self.ffmpeg:
+                return
+            resumo = {"feitos": 0, "erros": 0}
+            try:
+                resumo = quadros.ler(con, config, self.pastas.miniaturas, self._raizes_conectadas(con), self.ffmpeg, progresso=progresso,
+                                     parar=self._parada(pesada=True, cede=True))
+            finally:
+                if config.get("ia_ligada") and progresso.fase == "quadros":
+                    self.enfileirar("privacidade", {}, prioridade=-2)
+            if any(resumo.values()):
+                log.info("Quadros dos vídeos: %s", resumo)
+            if config.get("ia_ligada") and ia.reforco_pronto(config):
+                self.enfileirar("quadros_reforco", {}, prioridade=-5.6)
+        elif tipo == "quadros_reforco":
+            from galeria import ia, quadros
+            if not config.get("ia_ligada") or not ia.reforco_pronto(config):
+                return
+            resumo = quadros.ler_grande(con, config, self.pastas.miniaturas, progresso=progresso, parar=self._parada(pesada=True, cede=True))
+            if any(resumo.values()):
+                log.info("Quadros dos vídeos (modelo grande): %s", resumo)
+                self.enfileirar("privacidade", {}, prioridade=-2)
         elif tipo == "privacidade":
             from galeria import ia, privacidade
             if privacidade.ligada(config) and (not config.get("ia_ligada") or not ia.modelo_pronto(config)):
                 return
             resumo = privacidade.atualizar(con, config)
             if resumo["mudou"]:
-                log.info("Privacidade: %d lidas, %d fora do Início", resumo["lidas"], resumo["fora"])
+                log.info("Privacidade: %d lidas, %d fora do Início, %d guardadas agora", resumo["lidas"], resumo["fora"], resumo.get("guardou", 0))
                 self.enfileirar("momentos", {}, prioridade=0)          # capas
         elif tipo == "ia_reforco":
             from galeria import ia
@@ -917,7 +941,8 @@ class Motor:
 
 # Quanto o app costuma fazer por segundo em cada fase (aprende enquanto trabalha).
 RITMO_INICIAL = {"varrendo": 400.0, "processando": 15.0, "miniaturas": 8.0, "videos": 0.05, "relendo": 30.0,
-                 "ia": 10.0, "rostos": 5.0, "texto": 0.6, "detalhes": 1.5, "de_perto": 1.5, "reforco": 0.7, "iguais": 60.0}
+                 "ia": 10.0, "rostos": 5.0, "texto": 0.6, "detalhes": 1.5, "de_perto": 1.5, "reforco": 0.7, "iguais": 60.0,
+                 "quadros": 0.3, "quadros_reforco": 0.1}
 
 
 class Ritmo:

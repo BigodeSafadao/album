@@ -1,12 +1,14 @@
-"""v0.18.0 — Separar as fotos íntimas, para elas não aparecerem de surpresa.
+"""v0.18.0 — Separar as fotos íntimas, para elas não aparecerem de surpresa. v0.20.0 — e guardar sozinha na Pasta trancada.
 
 Usa o que a IA já leu de cada foto (o vetor): compara com frases do tipo "pessoa nua" e com frases do dia a dia, e dá uma nota de 0
 a 1. Tudo no PC; nenhuma imagem é aberta aqui. Na dúvida, a foto fica FORA do Início, das histórias e de Descobrir, mas continua
 normal em Fotos. Três regras de cuidado:
 - o que a IA ainda não leu conta como "fora";
-- vídeo conta como "fora", porque a IA só vê um quadro dele (até você dizer que não é);
+- vídeo conta como "fora" até a IA olhar os quadros dele (quadros.py);
 - se quase tudo numa pasta é íntimo, o resto da pasta também fica fora.
 As suas respostas ("é íntima" / "não é") valem mais que a nota e ensinam as parecidas.
+Com a senha da Pasta trancada criada, a IA guarda lá sozinha o que passar do corte. Se errar, erra escondendo: você diz "não é" e volta.
+Nada muda no HD.
 """
 
 from __future__ import annotations
@@ -43,11 +45,24 @@ COMUNS = [
     "a photo of an object", "a building or a street", "a person playing an instrument", "a party or a wedding", "a tattoo on an arm",
     "hands or feet", "a statue", "a dark blurry photo", "a room or furniture",
 ]
+# Estilos, para você achar e responder por grupos.
+ESTILOS = {
+    "manga": ["a black and white manga page", "a comic book page with speech bubbles"],
+    "desenho": ["a colored anime drawing", "a hentai illustration in color", "a cartoon or 3d rendered character"],
+    "print": ["a screenshot of a website", "a screenshot of a chat or phone app", "a text document"],
+    "foto": ["a real photo of a person", "a selfie taken with a phone", "a real photo of a couple", "a close-up photo of skin",
+             "a real photo of a place or an object", "a frame of a real video"],
+}
+SOLTA = 0.35                   # o que a IA guardou só volta sozinho se, com as suas respostas, a nota cair bem abaixo do corte
 _trava = threading.Lock()
 
 
 def ligada(config: dict) -> bool:
     return config.get("privacidade", True) is not False
+
+
+def sozinha(config: dict) -> bool:
+    return ligada(config) and config.get("privacidade_sozinha", True) is not False
 
 
 def situacao(con, config: dict) -> str:
@@ -64,6 +79,54 @@ def _nota_do_modelo(config: dict, buscador, matriz: np.ndarray) -> np.ndarray:
     z = ESCALA * (matriz @ textos.T)
     z = np.exp(z - z.max(axis=1, keepdims=True))
     return z[:, :len(INTIMAS)].sum(axis=1) / z.sum(axis=1)
+
+
+def _estilos(config: dict, matriz: np.ndarray) -> list[str]:
+    nomes = [n for n, l in ESTILOS.items() for _ in l]
+    textos = np.stack([ia.BUSCADOR.vetor_busca(config, f, ["{}"]) for l in ESTILOS.values() for f in l]).astype(np.float32)
+    z = ESCALA * (matriz @ textos.T)
+    z = np.exp(z - z.max(axis=1, keepdims=True))
+    soma = np.stack([z[:, [i for i, x in enumerate(nomes) if x == n]].sum(axis=1) for n in ESTILOS], axis=1)
+    return [list(ESTILOS)[k] for k in soma.argmax(axis=1)]
+
+
+def _guardar_sozinha(con, config: dict) -> dict:
+    """Põe na Pasta trancada o que a IA acha íntimo e o que você confirmou. Só com a senha criada: sem ela, você não teria como abrir."""
+    from galeria import trancada
+    if not sozinha(config) or not trancada.tem_senha(con):
+        return {"guardou": 0, "devolveu": 0}
+    novas = [r[0] for r in con.execute("""SELECT p.midia_id FROM privacidade p JOIN midias m ON m.id = p.midia_id
+                WHERE p.fora = 1 AND p.motivo IN ('ia', 'voce') AND m.trancada = 0 AND m.na_lixeira_em IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM privacidade_guardadas g WHERE g.midia_id = p.midia_id AND g.liberada = 1)""")]
+    volta = [r[0] for r in con.execute("""SELECT g.midia_id FROM privacidade_guardadas g JOIN privacidade p ON p.midia_id = g.midia_id
+                JOIN midias m ON m.id = g.midia_id WHERE g.liberada = 0 AND m.trancada = 1 AND COALESCE(p.motivo, '') <> 'voce' AND p.nota < ?""",
+                                       (SOLTA,))]
+    if novas:
+        trancada.trancar(con, novas)
+        con.executemany("INSERT OR IGNORE INTO privacidade_guardadas (midia_id) VALUES (?)", [(i,) for i in novas])
+    _devolver(con, volta)
+    return {"guardou": len(novas), "devolveu": len(volta)}
+
+
+def _devolver(con, ids: list[int]) -> None:
+    from galeria import trancada
+    if ids:
+        trancada.destrancar(con, ids)
+        con.executemany("DELETE FROM privacidade_guardadas WHERE midia_id = ? AND liberada = 0", [(i,) for i in ids])
+
+
+def devolver_tudo(con) -> int:
+    """Desfaz o que a IA guardou sozinha (o que você trancou com a mão fica)."""
+    ids = [r[0] for r in con.execute("""SELECT g.midia_id FROM privacidade_guardadas g JOIN midias m ON m.id = g.midia_id
+                                        WHERE g.liberada = 0 AND m.trancada = 1""")]
+    _devolver(con, ids)
+    return len(ids)
+
+
+def liberar(con, ids: list[int]) -> None:
+    """Você tirou da Pasta trancada com a mão: a IA não guarda de novo."""
+    con.executemany("""INSERT INTO privacidade_guardadas (midia_id, liberada) SELECT id, 1 FROM midias WHERE id = ?
+                       ON CONFLICT (midia_id) DO UPDATE SET liberada = 1""", [(i,) for i in ids])
 
 
 def com_respostas(nota: np.ndarray, matriz: np.ndarray, sim: np.ndarray, nao: np.ndarray) -> np.ndarray:
@@ -129,9 +192,17 @@ def atualizar(con, config: dict, trava=None) -> dict:
             tem = par >= 0
             if tem.any():
                 nota[tem] = (nota[tem] + _nota_do_modelo(config, ia.BUSCADOR2, matriz2)[par[tem]]) / 2
+        from galeria import quadros
+        with trava:
+            dos_videos = quadros.notas_dos_videos(con, lambda v: _nota_do_modelo(config, ia.BUSCADOR, v),
+                                                  (lambda v: _nota_do_modelo(config, ia.BUSCADOR2, v)) if ia.reforco_pronto(config) else None)
+        for k, i in enumerate(ids):
+            if int(i) in dos_videos:
+                nota[k] = dos_videos[int(i)]
+        estilo = dict(zip((int(i) for i in ids), _estilos(config, matriz)))
         with trava:
             resposta = {r[0]: r[1] for r in con.execute("SELECT midia_id, sim FROM privacidade_respostas ORDER BY feito_em")}
-            videos = {r[0] for r in con.execute("SELECT id FROM midias WHERE tipo = 'video'")}
+            videos = {r[0] for r in con.execute("SELECT id FROM midias WHERE tipo = 'video'")} - set(dos_videos)
             pasta = {r[0]: f"{r[1]}:{os.path.dirname(r[2])}" for r in con.execute(
                 "SELECT midia_id, unidade_id, caminho_relativo FROM arquivos WHERE backup_id IS NULL AND midia_id IS NOT NULL ORDER BY id DESC")}
             existem = {r[0] for r in con.execute("SELECT id FROM midias")}
@@ -146,17 +217,19 @@ def atualizar(con, config: dict, trava=None) -> dict:
             con.execute("BEGIN IMMEDIATE")
             try:
                 con.execute("DELETE FROM privacidade")
-                con.executemany("INSERT INTO privacidade (midia_id, nota, fora, motivo) VALUES (?, ?, ?, ?)", linhas)
+                con.executemany("INSERT INTO privacidade (midia_id, nota, fora, motivo, estilo) VALUES (?, ?, ?, ?, ?)",
+                                [(*x, estilo.get(x[0])) for x in linhas])
+                guardadas = _guardar_sozinha(con, config)
                 con.execute("COMMIT")
             except BaseException:
                 con.execute("ROLLBACK")
                 raise
-    return {"lidas": len(linhas), "fora": sum(agora.values()), "mudou": antes != agora}
+    return {"lidas": len(linhas), "fora": sum(agora.values()), "mudou": antes != agora or any(guardadas.values()), **guardadas}
 
 
 def responder(con, midias: list[int], sim: bool | None) -> int:
     """Guarda a sua resposta e já muda a situação da foto (as parecidas mudam na próxima conta). None desfaz."""
-    n = 0
+    n, volta = 0, []
     for m in dict.fromkeys(midias):
         if sim is None:
             n += con.execute("DELETE FROM privacidade_respostas WHERE midia_id = ?", (m,)).rowcount
@@ -167,4 +240,11 @@ def responder(con, midias: list[int], sim: bool | None) -> int:
                          (int(sim), m)).rowcount
         con.execute("""INSERT INTO privacidade (midia_id, nota, fora, motivo) SELECT id, ?, ?, 'voce' FROM midias WHERE id = ?
                        ON CONFLICT (midia_id) DO UPDATE SET fora = excluded.fora, motivo = 'voce'""", (float(sim), int(sim), m))
+        if sim:
+            con.execute("DELETE FROM privacidade_guardadas WHERE midia_id = ? AND liberada = 1", (m,))
+        else:
+            volta.append(m)
+    if volta:                                       # "não é": sai da Pasta trancada, se foi a IA que pôs
+        marcadas = {r[0] for r in con.execute("SELECT midia_id FROM privacidade_guardadas WHERE liberada = 0")}
+        _devolver(con, [m for m in volta if m in marcadas])
     return n

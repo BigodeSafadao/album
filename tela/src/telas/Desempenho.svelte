@@ -48,7 +48,11 @@
   }
   lerPlaca();
   onDestroy(() => clearTimeout(relogioPlaca));
-  async function ligarPlaca(sim) { try { await patch("/api/ia", { placa: sim }); await lerPlaca(); } catch (e) { avisar(e.message); lerPlaca(); } }
+  async function ligarPlaca(sim) { if (placa.ligada === sim) return;
+    try {
+      await patch("/api/ia", { placa: sim }); await lerPlaca();
+      avisar(sim ? "Placa de vídeo ligada nas IAs" : "Placa de vídeo desligada: as IAs ficam mais lentas", { ms: 9000, rotulo: "Desfazer", acao: () => ligarPlaca(!sim) });
+    } catch (e) { avisar(e.message); lerPlaca(); } }
   async function medirPlaca() { try { placa = await post("/api/ia/placa/medir"); lerPlaca(); } catch (e) { avisar(e.message); } }
   const vezes = (v) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 

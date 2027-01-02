@@ -1,8 +1,10 @@
 {
-  "versao": "0.19.2",
-  "tag": "v0.19.2",
+  "versao": "0.20.0",
+  "tag": "v0.20.0",
   "data": "2027-01-01",
   "notas": [
-    "Legendas: vídeo não é mais chamado de Logotipo por causa do quadro de abertura."
+    "Vídeos: a IA olha 12 quadros de cada um (24 nos longos), e a prévia ao passar o mouse mostra o vídeo inteiro.",
+    "Privacidade: a IA guarda sozinha na Pasta trancada, e você consulta por pessoa ou estilo.",
+    "Varinha no player: nitidez, luz e cor na hora."
   ]
 }

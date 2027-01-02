@@ -51,6 +51,11 @@ def caminho_previa_video(pasta: Path, hash_: str) -> Path:
     return pasta / "previas" / hash_[:2] / f"{hash_}.mp4"
 
 
+def caminho_quadros(pasta: Path, hash_: str) -> Path:
+    """A folha com os quadros do vídeo inteiro (quadros.py)."""
+    return pasta / "quadros" / hash_[:2] / f"{hash_}.webp"
+
+
 def _preview_raw(exiftool: str | None, caminho: str) -> Image.Image | None:
     """Fotos RAW trazem um JPEG pronto dentro; é bem mais rápido que revelar o RAW."""
     if not exiftool:
