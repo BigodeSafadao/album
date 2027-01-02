@@ -27,7 +27,7 @@
   onDestroy(() => clearInterval(timer));
   const disco = (s) => d && d.discos.find((x) => x.serial === s);
   const nomeDisco = (x) => x ? `${x.nome} (${x.letra}:)` : "";
-  const ordemTipos = ["Fotos", "Vídeos", "Capturas de tela", "WhatsApp", "Da internet", "Séries"];
+  const ordemTipos = ["Fotos", "Vídeos", "Capturas de tela", "WhatsApp", "Da internet", "Séries", "Pasta trancada"];
 
   async function verPlano(s = serial, p = pasta) {
     carregandoPlano = true; plano = null;
@@ -68,7 +68,7 @@
                     : "Backup automático desligado para este disco.", { ms: 5000 });
     } catch (e) { avisar(e.message); }
   }
-  const fasesTexto = { conferindo: "Conferindo o que já tem backup…", verificando: "Relendo as cópias para ver se estão perfeitas…" };
+  const fasesTexto = { organizacao: "Guardando a organização e o que a IA aprendeu…", devolvendo: "Abrindo as cópias da Pasta trancada…", conferindo: "Conferindo o que já tem backup…", verificando: "Relendo as cópias para ver se estão perfeitas…" };
   function esquecer(dest) {
     app.dialogo = {
       tipo: "confirmar", titulo: "Esquecer este backup?", botao: "Esquecer", perigo: true,
@@ -76,6 +76,32 @@
       aoConfirmar: async () => { await apagar(`/api/backup/destinos/${dest.id}`); carregarDestinos(); dadosMudaram(); },
     };
   }
+  // ---- Pasta trancada: vai com senha. E trazer de um backup (PC novo).
+  let t = $state(null), achados = $state(null), escolhido = $state(null), segredo = $state(""), trazendo = $state(false), erroTrazer = $state(""), faltam = $state(0);
+  $effect(() => { app.versaoDados; api("/api/backup/trancadas").then((r) => (t = r)).catch(() => {}); api("/api/restaurar/trancadas").then((r) => (faltam = r.faltam)).catch(() => {}); });
+  async function procurar() {
+    achados = null; escolhido = null; erroTrazer = "";
+    try { achados = await api("/api/restaurar"); if (achados.length === 1) escolhido = achados[0]; } catch (e) { avisar(e.message); achados = []; }
+  }
+  async function trazer() {
+    trazendo = true; erroTrazer = "";
+    try {
+      const r = await post("/api/restaurar", { serial: escolhido.serial, pasta: escolhido.pasta, segredo });
+      avisar(`Voltou tudo: ${numero(r.itens)} itens, ${numero(r.pessoas)} pessoas com nome e ${numero(r.lidas)} já lidos pela IA`, { ms: 9000 });
+      segredo = ""; achados = null; carregarDestinos(); dadosMudaram();
+    } catch (e) { erroTrazer = e.message; }
+    trazendo = false;
+  }
+  const confirmarTrazer = () => {
+    app.dialogo = { tipo: "confirmar", titulo: "Trazer esta organização?", botao: "Trazer",
+      texto: "Os nomes, álbuns, pastas e o que a IA aprendeu neste PC são trocados pelos do backup. Uma cópia do que está aqui agora fica guardada.\n\nNenhuma foto do disco muda.",
+      aoConfirmar: () => { trazer(); } };
+  };
+  async function devolver(s) {
+    try { estadoBkp = await post("/api/restaurar/trancadas", { serial: s }); acompanhar(); }
+    catch (e) { avisar(e.message, { ms: 7000 }); }
+  }
+
   const quando = (t) => t ? new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
 </script>
 
@@ -90,7 +116,13 @@
     <h3><Icone nome="backup" tamanho={20} />Backup organizado</h3>
     <p class="meta">Copia tudo para outro disco, numa pasta separada por tipo e ano: <b>Fotos</b>, <b>Vídeos</b>,
       <b>Capturas de tela</b>, <b>WhatsApp</b>, <b>Da internet</b> e <b>Séries</b>. Só acrescenta (nunca apaga nem
-      substitui), confere cada cópia, e da próxima vez copia só o que é novo. Lixeira e pasta trancada ficam de fora.</p>
+      substitui), confere cada cópia, e da próxima vez copia só o que é novo. A lixeira fica de fora.</p>
+    <ul class="vai-junto">
+      <li><Icone nome="cadeado" tamanho={18} /><span><b>Pasta trancada</b>, com senha: nem os nomes dos arquivos aparecem no disco.
+        {#if t && t.total && !t.pronto}<em>Falta abrir a <a href="#/trancada">Pasta trancada</a> uma vez com a senha: é dela que sai a chave das cópias.</em>
+        {:else if t && t.total}{numero(t.com_backup)} de {numero(t.total)} já protegidos.{/if}</span></li>
+      <li><Icone nome="ia" tamanho={18} /><span><b>Organização</b>: nomes, álbuns, pastas e tudo o que a IA leu e aprendeu. Em outro PC, ela não precisa ler de novo.</span></li>
+    </ul>
 
     {#if estadoBkp && estadoBkp.rodando}
       {@const p = estadoBkp.bytes_total ? (estadoBkp.bytes_feitos / estadoBkp.bytes_total) * 100 : 0}
@@ -108,7 +140,7 @@
           <div>
             <div><b>{dest.unidade}{dest.conectado && dest.ultima_letra ? ` (${dest.ultima_letra}:)` : ""}</b> › {dest.caminho_relativo}
               <span class="etiq {dest.conectado ? 'ok' : 'off'}">{dest.conectado ? "conectado" : "desconectado"}</span></div>
-            <div class="meta">{numero(dest.copias)} cópias{dest.ultimo_em ? ` · último backup em ${quando(dest.ultimo_em)}` : ""}
+            <div class="meta">{numero(dest.copias)} cópias{dest.copias_trancadas ? ` + ${numero(dest.copias_trancadas)} com senha` : ""}{dest.banco_em ? ` · organização guardada em ${quando(dest.banco_em)}` : ""}{dest.ultimo_em ? ` · último backup em ${quando(dest.ultimo_em)}` : ""}
               {#if dest.ultimo_resumo && dest.ultimo_resumo.erros} · <span class="erro">{dest.ultimo_resumo.erros} com problema</span>{/if}</div>
             {#each [dest.ultima_verificacao_resumo] as v}<div class="meta">
               {#if v}
@@ -174,14 +206,43 @@
               {:else}
                 <div class="ok-f">Nada novo para copiar{plano.ja_no_backup ? `: ${numero(plano.ja_no_backup)} já têm backup aqui` : ""}.</div>
               {/if}
+              {#if plano.trancadas.sem_cofre}<div class="meta alerta-f">A Pasta trancada ({numero(plano.trancadas.total)}) fica de fora desta vez: abra ela uma vez com a senha e volte aqui.</div>{/if}
+              {#if plano.trancadas.abertas}<div class="meta alerta-f">{numero(plano.trancadas.abertas)} da Pasta trancada já têm neste disco uma cópia sem senha, feita antes de irem para lá. O app não apaga cópias: se quiser, apague essas pelo Explorador.</div>{/if}
+              <div class="meta">A organização e o que a IA aprendeu vão junto{t && t.pronto ? ", com a senha da Pasta trancada" : ""}.</div>
               {#if plano.no_mesmo_disco}<div class="meta alerta-f">{numero(plano.no_mesmo_disco)} ficam de fora porque o original já está neste disco (para protegê-las, faça backup delas em outro disco).</div>{/if}
               {#if plano.origem_desconectada}<div class="meta">{numero(plano.origem_desconectada)} estão em HD desconectado: entram na próxima vez.</div>{/if}
               {#if !plano.cabe}<div class="meta erro">Não cabe: o disco tem {tamanho(plano.livre)} livres.</div>{/if}
-              {#if plano.a_copiar && plano.cabe}<div class="acoes"><button class="btn" onclick={iniciar}><Icone nome="backup" tamanho={18} />Fazer backup agora</button></div>{/if}
+              {#if plano.cabe}<div class="acoes"><button class="btn" onclick={iniciar}><Icone nome="backup" tamanho={18} />{plano.a_copiar ? "Fazer backup agora" : "Guardar só a organização"}</button></div>{/if}
             </div>
           {/if}
         </div>
       {/if}
+    {/if}
+  </div>
+
+  <div class="cartao trazer">
+    <h3><Icone nome="restaurar" tamanho={20} />Trazer de um backup</h3>
+    <p class="meta">PC novo ou Windows refeito? Ligue o disco do backup. Voltam os nomes, os álbuns, as pastas e o que a IA aprendeu. Depois adicione os discos das fotos: o app reconhece cada uma.</p>
+    {#if achados === null}<div class="acoes"><button class="btn sec" onclick={procurar}>Procurar nos discos ligados</button></div>
+    {:else if !achados.length}<p class="meta">Nenhum backup com a organização do Álbum nos discos ligados agora.</p><div class="acoes"><button class="btn sec" onclick={procurar}>Procurar de novo</button></div>
+    {:else}
+      {#each achados as a (a.serial + a.pasta)}
+        <label class="opcao-disco" class:marcado={escolhido === a}>
+          <input type="radio" name="trazer" checked={escolhido === a} onchange={() => { escolhido = a; erroTrazer = ""; }} /><Icone nome="hd" tamanho={20} />
+          <div><div><b>{a.disco} ({a.letra}:)</b> › {a.pasta}</div><div class="meta">{quando(a.quando)} · {numero(a.itens)} itens{a.com_senha ? " · com senha" : ""}</div></div></label>
+      {/each}
+      {#if escolhido}
+        <form onsubmit={(e) => { e.preventDefault(); confirmarTrazer(); }}>
+          {#if escolhido.com_senha}<input class="campo" type="password" placeholder="Senha da Pasta trancada ou código de recuperação" bind:value={segredo} autocomplete="off" />{/if}
+          <button class="btn" disabled={trazendo || (escolhido.com_senha && !segredo)}>{trazendo ? "Trazendo…" : "Trazer"}</button>
+        </form>
+        {#if erroTrazer}<div class="erro">{erroTrazer}</div>{/if}
+      {/if}
+    {/if}
+    {#if faltam && d}
+      <p class="meta devolver"><b>{numero(faltam)}</b> da Pasta trancada perderam o original, mas têm cópia com senha. Devolver para:
+        {#each d.discos as x (x.serial)}<button class="btn sec" onclick={() => devolver(x.serial)}>{nomeDisco(x)}</button>{/each}
+        <span>(com a <a href="#/trancada">Pasta trancada</a> aberta)</span></p>
     {/if}
   </div>
 
@@ -217,3 +278,12 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .vai-junto { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 8px; font-size: 13.5px; max-width: 80ch; line-height: 1.45; }
+  .vai-junto li { display: flex; gap: 10px; color: var(--suave); } .vai-junto b { color: var(--texto); font-weight: 500; }
+  .vai-junto em { font-style: normal; color: var(--texto); }
+  .trazer { margin: 16px 0; }
+  .trazer form { display: flex; gap: 10px; margin: 12px 0 4px; max-width: 560px; } .trazer form .btn { flex: none; }
+  .devolver { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+</style>

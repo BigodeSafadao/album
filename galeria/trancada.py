@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import sqlite3
 import threading
@@ -17,6 +18,8 @@ import time
 
 TEMPO_ABERTA = 10 * 60          # sem usar a pasta por 10 min, ela tranca sozinha
 TENTATIVAS_ANTES_DE_ESPERAR = 5
+log = logging.getLogger(__name__)
+
 ESPERA_APOS_ERROS = 30          # segundos
 _ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # sem 0/O e 1/I, para não confundir ao anotar
 
@@ -68,6 +71,26 @@ def validar_senha(senha: str) -> str:
     return senha
 
 
+def _cofre(con: sqlite3.Connection, **k) -> None:
+    """A chave das cópias com senha acompanha a senha (v0.22.0). Um problema aqui não pode trancar você do lado de fora."""
+    from galeria import cofre
+    try:
+        cofre.garantir(con, **k)
+    except Exception:  # noqa: BLE001
+        log.exception("Cofre: não consegui guardar a chave")
+
+
+def novo_codigo_de_recuperacao(con: sqlite3.Connection, senha: str) -> str:
+    """Perdeu o papel com o código: com a senha, dá para fazer outro (o antigo para de valer)."""
+    if not _confere(con, "trancada_senha", senha or ""):
+        raise SenhaErrada("Senha errada.")
+    codigo = novo_codigo()
+    _guardar(con, "trancada_recuperacao", _normalizar_codigo(codigo))
+    _cofre(con, senha=senha)
+    _cofre(con, codigo=codigo, trocar=True)
+    return codigo
+
+
 def criar_senha(con: sqlite3.Connection, senha: str) -> str:
     """Primeira vez: grava a senha e devolve o código de recuperação (mostrado uma vez só)."""
     if tem_senha(con):
@@ -75,6 +98,7 @@ def criar_senha(con: sqlite3.Connection, senha: str) -> str:
     codigo = novo_codigo()
     _guardar(con, "trancada_senha", validar_senha(senha))
     _guardar(con, "trancada_recuperacao", _normalizar_codigo(codigo))
+    _cofre(con, senha=senha, codigo=codigo, trocar=True)
     return codigo
 
 
@@ -106,6 +130,7 @@ class Porteiro:
                 self._errou()
                 raise SenhaErrada("Senha errada.")
             self._erros = 0
+            _cofre(con, senha=senha)
             return self._nova_sessao()
 
     def recuperar(self, con: sqlite3.Connection, codigo: str, nova: str) -> tuple[str, str]:
@@ -119,6 +144,7 @@ class Porteiro:
             novo = novo_codigo()
             _guardar(con, "trancada_senha", validar_senha(nova))
             _guardar(con, "trancada_recuperacao", _normalizar_codigo(novo))
+            _cofre(con, senha=nova, codigo=novo, trocar=True)
             self._sessoes.clear()
             return self._nova_sessao(), novo
 
@@ -129,6 +155,7 @@ class Porteiro:
                 self._errou()
                 raise SenhaErrada("A senha atual está errada.")
             _guardar(con, "trancada_senha", validar_senha(nova))
+            _cofre(con, senha=nova, trocar=True)
 
     def _nova_sessao(self) -> str:
         token = secrets.token_urlsafe(24)

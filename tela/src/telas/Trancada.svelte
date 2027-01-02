@@ -105,6 +105,10 @@
     await post("/api/trancada/trocar", { senha, nova });
     senha = nova = senha2 = ""; modo = "abrir"; avisar("Senha trocada");
   });
+  const novoCodigo = () => enviar(async () => {
+    const r = await post("/api/trancada/codigo", { senha });
+    codigoNovo = r.codigo; senha = nova = senha2 = ""; modo = "codigo";
+  });
   async function trancar() { listas = []; q = ""; tipo = null; ir("trancada"); await post("/api/trancada/fechar"); modo = "abrir"; await carregar(); }
   function copiarCodigo() { navigator.clipboard && navigator.clipboard.writeText(codigoNovo).then(() => avisar("Código copiado")); }
 </script>
@@ -145,7 +149,7 @@
     {/if}
     {#if fonte === null}
       <button class="icone" title="Lixeira da Pasta trancada" onclick={() => abrirLista("trancada:lixeira")}><Icone nome="lixeira" /></button>
-      <button class="icone" title="Trocar a senha" onclick={() => { modo = "trocar"; erro = ""; }}><Icone nome="ajustes" /></button>
+      <button class="icone" title="Senha e código de recuperação" onclick={() => { modo = "trocar"; erro = ""; }}><Icone nome="ajustes" /></button>
     {/if}
     <button class="btn com-icone" title="Tranca sozinha ao sair desta tela" onclick={trancar}><Icone nome="cadeado" tamanho={18} />Trancar</button>
   </div>
@@ -198,6 +202,7 @@
           {#if erro}<div class="erro">{erro}</div>{/if}
           <button class="btn" type="submit" disabled={ocupado || !senha || !nova}>Trocar</button>
         </form>
+        <p class="sub">Perdeu o código de recuperação? Digite a senha atual e <button class="link" style="display:inline;margin:0;padding:0" disabled={ocupado || !senha} onclick={novoCodigo}>faça um novo</button>. O antigo para de valer.</p>
         <button class="link" onclick={() => { modo = "abrir"; erro = ""; carregar(); }}>Cancelar</button>
       {:else}
         <h1>Pasta trancada</h1>

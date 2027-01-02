@@ -10,6 +10,8 @@ imageio-ffmpeg==0.8.1
 watchdog==7.1.1
 tzdata==2026.6
 send2trash==2.2.0
+# v0.22.0: as cópias com senha da Pasta trancada.
+cryptography==50.0.1
 # v0.13.0: o ícone perto do relógio (segundo plano).
 pystray==0.19.5; sys_platform == "win32"
 six==1.17.0; sys_platform == "win32"

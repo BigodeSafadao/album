@@ -154,6 +154,15 @@ class Motor:
         self.con.close()
         self.con_trabalho.close()
 
+    def depois_de_trazer(self) -> None:
+        """O banco foi trocado pelo do backup: reconhece os discos ligados e relê as pastas (v0.22.0)."""
+        self.atualizar_unidades()
+        with self.trava:
+            for b in self.con.execute("SELECT id FROM bibliotecas WHERE ativa = 1").fetchall():
+                self.enfileirar("varrer_biblioteca", {"biblioteca_id": b["id"]}, prioridade=1)
+        self.enfileirar("processar_pendentes", {})
+        self._enfileirar_etapa2()
+
     def pausar(self) -> None:
         self.pausado.set()
 
@@ -279,6 +288,7 @@ class Motor:
         while not self.parar.is_set():
             if self.pausado.is_set():
                 self.progresso.fase = "pausado"
+                self.tarefa_atual = None
                 self.acordar.wait(1.0)
                 self.acordar.clear()
                 continue

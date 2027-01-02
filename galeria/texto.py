@@ -384,6 +384,11 @@ def buscar(con, q: str, limite: int = 2000) -> list[int]:
 
 
 def assinatura(con) -> tuple:
+    from galeria.banco import lembrar
+    return lembrar(con, "textos", lambda: _assinatura(con))
+
+
+def _assinatura(con) -> tuple:
     try:
         r = con.execute("SELECT COUNT(*), MAX(feito_em) FROM textos").fetchone()
         return (r[0], r[1])

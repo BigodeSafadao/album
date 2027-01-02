@@ -113,7 +113,8 @@ class Partes:
         return (feitas // RENOVAR if falta else feitas, 0 if falta else fora)
 
     def carregar(self, con) -> tuple:
-        a = self.assinar(con)
+        from galeria.banco import lembrar
+        a = lembrar(con, "partes", lambda: self.assinar(con))
         with self.trava:
             if a != self.assinatura:
                 linhas = con.execute("SELECT midia_id, vetores FROM ia_partes WHERE modelo = ? AND vetores IS NOT NULL",

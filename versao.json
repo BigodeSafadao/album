@@ -1,11 +1,11 @@
 {
-  "versao": "0.21.0",
-  "tag": "v0.21.0",
+  "versao": "0.22.0",
+  "tag": "v0.22.0",
   "data": "2027-01-02",
   "notas": [
-    "Pasta trancada já separada por tipo, pessoa e pasta do HD.",
-    "Crie pastas suas dentro dela: escreva o que procura e a IA enche sozinha.",
-    "Agora dá para apagar itens de dentro da Pasta trancada, que tem lixeira própria.",
-    "Busca só dentro dela, e tranca sozinha depois de 10 minutos sem uso."
+    "Backup agora leva também a Pasta trancada, com senha.",
+    "Nomes, pastas e o que a IA aprendeu entram no backup: em outro PC, nada é lido de novo.",
+    "Trazer de um backup, para PC novo ou disco novo.",
+    "Busca e itens ensinados bem mais rápidos."
   ]
 }

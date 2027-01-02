@@ -52,14 +52,39 @@ def listar_migracoes(pasta: Path = PASTA_MIGRACOES) -> list[Migracao]:
     return migracoes
 
 
+class Conexao(sqlite3.Connection):
+    """Conexão que lembra contas já feitas (ver lembrar)."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.lembrado: dict = {}
+
+
+def lembrar(con: sqlite3.Connection, chave, fazer):
+    """O resultado de fazer(), guardado até qualquer coisa mudar no banco (por esta conexão ou por outra).
+    Perguntar ao SQLite se algo mudou leva microssegundos; as contas que isto evita percorrem tabelas inteiras."""
+    guardado = getattr(con, "lembrado", None)
+    if guardado is None or con.in_transaction:          # no meio de uma gravação, que ainda pode ser desfeita: não guarda
+        return fazer()
+    marca = (con.execute("PRAGMA data_version").fetchone()[0], con.total_changes)
+    if chave in guardado and guardado[chave][0] == marca:
+        return guardado[chave][1]
+    if len(guardado) > 100:
+        guardado.clear()
+    valor = fazer()
+    guardado[chave] = (marca, valor)
+    return valor
+
+
 def conectar(caminho: Path) -> sqlite3.Connection:
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(caminho, timeout=30, isolation_level=None, check_same_thread=False)
+    con = sqlite3.connect(caminho, timeout=30, isolation_level=None, check_same_thread=False, factory=Conexao)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA synchronous = NORMAL")
     con.execute("PRAGMA busy_timeout = 30000")
+    con.execute("PRAGMA cache_size = -48000")             # até 48 MB do banco na memória (o padrão é 2)
     return con
 
 

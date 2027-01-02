@@ -545,6 +545,11 @@ def pendentes(con, modelo: dict = CLIP, limite: int = LOTE) -> list:
 
 
 def contar(con, modelo: dict = CLIP) -> dict:
+    from galeria.banco import lembrar
+    return dict(lembrar(con, ("contar", modelo["nome"]), lambda: _contar(con, modelo)))
+
+
+def _contar(con, modelo: dict) -> dict:
     r = con.execute(
         f"""SELECT COUNT(*) AS total,
                   SUM(CASE WHEN v.vetor IS NOT NULL THEN 1 ELSE 0 END) AS feitas,
@@ -615,15 +620,18 @@ class Indice:
         self.sujo = True
         self.assinatura = None
 
-    def carregar(self, con):
-        import numpy as np
-        modelo, tabela = self.modelo, tabela_de(self.modelo)
+    def _assinar(self, con, modelo, tabela) -> tuple:
         if self.passo > 1 and pendentes(con, modelo, 1):
             feitas = con.execute(f"SELECT COUNT(*) FROM {tabela} WHERE modelo = ?", (modelo["nome"],)).fetchone()[0]
-            assinatura = ("lendo", feitas // self.passo)
-        else:
-            assinatura = tuple(con.execute(f"SELECT COUNT(*), MAX(rowid), MAX(feito_em) FROM {tabela} WHERE modelo = ?",
-                                           (modelo["nome"],)).fetchone())
+            return ("lendo", feitas // self.passo)
+        return tuple(con.execute(f"SELECT COUNT(*), MAX(rowid), MAX(feito_em) FROM {tabela} WHERE modelo = ?",
+                                 (modelo["nome"],)).fetchone())
+
+    def carregar(self, con):
+        import numpy as np
+        from galeria.banco import lembrar
+        modelo, tabela = self.modelo, tabela_de(self.modelo)
+        assinatura = lembrar(con, ("indice", tabela, self.passo), lambda: self._assinar(con, modelo, tabela))
         with self.trava:
             if self.matriz is not None and not self.sujo and assinatura == self.assinatura:
                 return self.ids, self.matriz

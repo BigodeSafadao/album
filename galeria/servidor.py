@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextvars
-from datetime import date as date_
+from datetime import date as date_, datetime, timedelta
 import html
 import itertools
 import json
@@ -34,14 +34,14 @@ from pydantic import BaseModel
 
 from galeria import NOME_APP, __version__, atualizacao, caminhos
 from galeria import itens as itens_mod
-from galeria.banco import abrir_banco, conectar, fazer_backup, versao_atual
+from galeria.banco import abrir_banco, conectar, fazer_backup, lembrar, versao_atual
 from galeria.config import Pastas, carregar_config, obter_pastas, salvar_config
 from galeria.geracao import caminho_disponivel
 from galeria.miniaturas import caminho_miniatura, caminho_previa_video, caminho_video, gerar_miniaturas
 from galeria.videos import comando_assistir, faixas, gerar_previa, legenda_webvtt, pode_copiar
 from galeria import backup as backup_mod, celular as celular_mod, datas_pasta, detalhes as detalhes_mod, ia, quase_iguais as iguais_mod, rostos as rostos_mod, texto as texto_mod, ferramentas, filme as filme_mod, momentos, organizacao, pastas as pastas_app, series, trancada
 from galeria import videos as videos_mod
-from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19, rotas_v21
+from galeria import rotas_v14, rotas_v15, rotas_v18, rotas_v19, rotas_v21, rotas_v22
 from galeria import varredura
 from galeria.varredura import VIDEO_LONGO_IGNORADO, padrao_da_pasta, pasta_do_padrao
 from galeria.motor import Motor
@@ -102,7 +102,7 @@ class Estado:
         self.pastas = pastas
         self.detector = detector
         self.con: sqlite3.Connection = abrir_banco(pastas)
-        self.trava = threading.Lock()
+        self.trava = threading.RLock()             # a mesma tarefa pode pedir de novo (listar_itens)
         self.porteiro = trancada.Porteiro()
         self.motor = Motor(pastas, detector=detector, vigiar_pastas=iniciar_motor,
                            pasta_backup_extra=pasta_backup_extra)
@@ -2350,7 +2350,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         mapa = raizes()
         destinos = consultar(
             """SELECT b.*, u.serial, COALESCE(u.apelido, u.rotulo, 'HD') AS unidade, u.ultima_letra,
-                      (SELECT COUNT(*) FROM arquivos a WHERE a.backup_id = b.id AND a.status = 'ok') AS copias
+                      (SELECT COUNT(*) FROM arquivos a WHERE a.backup_id = b.id AND a.status = 'ok') AS copias,
+                      (SELECT COUNT(*) FROM cofre_copias k WHERE k.backup_id = b.id) AS copias_trancadas
                FROM backups b JOIN unidades u ON u.id = b.unidade_id ORDER BY b.id""")
         for d in destinos:
             d["conectado"] = d["unidade_id"] in mapa
@@ -2390,6 +2391,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         with e.trava:
             plano = backup_mod.planejar(e.con, uid, bid, mapa)
         plano.pop("_fila", None)
+        plano.pop("_fila_trancada", None)
         livre = espaco_livre(alvo.raiz, alvo.livre)
         plano.update(destino=caminhos.juntar(alvo.raiz, pasta).removeprefix("\\\\?\\"), livre=livre,
                      cabe=livre is None or plano["bytes_a_copiar"] + backup_mod.FOLGA_BYTES <= livre,
@@ -2430,7 +2432,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
         def rodar():
             con = conectar(e.pastas.arquivo_banco)
             try:
-                r = backup_mod.executar(con, bid, uid, pasta, mapa, prog, parar)
+                r = backup_mod.executar(con, bid, uid, pasta, mapa, prog, parar, carregar_config(e.pastas))
                 prog.mensagem = (f"{'Backup automático: ' if automatico else ''}{r['copiados']} arquivo(s) copiado(s)"
                                  + (f", {r['erros']} com problema" if r["erros"] else ""))
                 if automatico:
@@ -2524,7 +2526,9 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
             antigas = consultar("""SELECT COUNT(*) AS n FROM arquivos WHERE backup_id = ? AND status = 'ok'
                                    AND (verificado_em IS NULL OR verificado_em < datetime('now', 'localtime', '-60 days'))""",
                                 (d["id"],))[0]["n"]
-            if not (plano["a_copiar"] or plano["copias_sumidas"] or antigas):
+            limite = (datetime.now() - timedelta(days=backup_mod.DIAS_ENTRE_BANCOS)).isoformat(timespec="seconds")
+            banco_velho = not d["banco_em"] or d["banco_em"] < limite
+            if not (plano["a_copiar"] or plano["copias_sumidas"] or antigas or banco_velho):
                 continue
             alvo = next((u for u in e.detector() if u.serial == d["serial"]), None)
             if alvo is None:
@@ -3263,7 +3267,10 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                 "exemplos_lidos": r["lidos"], "minimo": itens_mod.MINIMO_EXEMPLOS, "capa": todas[0] if todas else None}
 
     def listar_itens() -> list[dict]:
-        return [info_do_item(i) for i in consultar("SELECT id, nome FROM itens ORDER BY nome COLLATE NOCASE")]
+        e = estado()
+        with e.trava:
+            return [dict(i) for i in lembrar(e.con, "itens", lambda: [
+                info_do_item(i) for i in consultar("SELECT id, nome FROM itens ORDER BY nome COLLATE NOCASE")])]
 
     def nome_do_item(nome: str) -> str:
         limpo = re.sub(r"\s+", " ", nome or "").strip()[:60]
@@ -3807,6 +3814,8 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
                                     original_ou_erro=original_ou_erro, faixas_de=faixas_de, arquivo_do_video=arquivo_do_video,
                                     garantir_biblioteca=garantir_biblioteca, raizes=raizes, hash_conhecido=hash_conhecido,
                                     registrar_importados=registrar_importados, destino_importacao=destino_importacao,
+                                    backup_estado=backup_estado, trava_inicio=trava_inicio, disco_conectado=disco_conectado,
+                                    erro_de_senha=erro_de_senha,
                                     destrancada=DESBLOQUEADO.get, resultados_ia=resultados_ia,
                                     busca_refinando=lambda f: bool(ia_estado["resultados"].get(f) and ia_estado["resultados"][f][2]))
     rotas_v14.registrar(app, ferramentas_v14)
@@ -3814,6 +3823,7 @@ def criar_app(pastas: Pastas | None = None, detector: Callable[[], list[UnidadeD
     rotas_v18.registrar(app, ferramentas_v14)
     rotas_v19.registrar(app, ferramentas_v14)
     rotas_v21.registrar(app, ferramentas_v14)
+    rotas_v22.registrar(app, ferramentas_v14)
 
     @app.middleware("http")
     async def sessao_da_pasta_trancada(pedido: Request, seguinte):

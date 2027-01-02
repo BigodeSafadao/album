@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 0.22.0 — backup completo, troca de PC e busca rápida
+
+- **Backup com a Pasta trancada**: os itens dela vão com senha (AES-256) e nomes sorteados. Abre com a senha dela ou com o código de recuperação.
+  Quem já tinha senha: a chave nasce na próxima vez que abrir a Pasta trancada. Cada cópia é reaberta e conferida depois de gravada.
+- **Backup da organização**: nomes, álbuns, pastas e o que a IA leu e aprendeu vão junto (as 3 últimas cópias).
+- **Trazer de um backup** (Mapa de backup): em outro PC ou disco, tudo volta. O app reconhece as fotos pelo conteúdo, e a IA não lê de novo.
+  Se os originais da Pasta trancada se perderem, as cópias com senha são devolvidas.
+- **Código de recuperação novo**, para quem perdeu o antigo (Pasta trancada → ajustes).
+- **Mais rápido**: a busca repetida e a lista de itens ensinados não percorrem mais o banco inteiro a cada pedido.
+
+
 ## 0.21.0 — Pasta trancada organizada
 
 - A Pasta trancada abre já separada: por tipo (fotos, vídeos, mangá, desenhos, prints), por pessoa e por pasta do HD. Dá para ver só fotos ou só vídeos.
