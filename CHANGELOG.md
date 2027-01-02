@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.20.1 — vídeo ocupa a tela toda
+
+- O vídeo sempre aumenta até a borda da janela ou da tela cheia. Antes, o menor que o monitor ficava pequeno, no meio.
+- Ao aumentar, a placa de vídeo amplia com uma curva suave e realça a nitidez. Se o PC não der conta, isso se desliga sozinho.
+- Vídeo em pé (ou quadrado): no lugar das faixas pretas, um fundo borrado e escuro do próprio vídeo.
+- **Preencher a tela** (tecla Z): corta as sobras de vídeos antigos (4:3, por exemplo). Não aparece quando cortaria demais.
+
 ## 0.20.0 — vídeos por inteiro e privacidade que guarda sozinha
 
 - **Vídeos**: a IA olha 12 quadros espalhados de cada vídeo (24 acima de 30 minutos), e não mais um só. Busca, legendas, itens e privacidade usam

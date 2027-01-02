@@ -33,6 +33,7 @@
       <kbd>F</kbd><span>Tela cheia</span>
       <h4>Vídeo preparado na hora (MKV, HEVC, AVI…)</h4>
       <kbd>J / L</kbd><span>Voltar / avançar 10 segundos</span>
+      <kbd>Z</kbd><span>Preencher a tela com o vídeo, cortando as sobras</span>
       <kbd>Q</kbd><span>Melhorar a imagem do vídeo (nitidez, luz e cor)</span>
       <kbd>C</kbd><span>Ligar/desligar legendas</span>
       <kbd>M</kbd><span>Sem som / com som</span>

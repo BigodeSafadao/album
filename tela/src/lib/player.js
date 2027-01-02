@@ -6,7 +6,7 @@
 // é nossa (o navegador não sabe a duração de um vídeo que ainda está sendo preparado).
 import { api, post } from "./api.js";
 import { svg } from "./icones.js";
-import { melhorarImagem } from "./melhorar.js";
+import { fundoDoVideo, lugarDaImagem, melhorarImagem } from "./melhorar.js";
 import { duracao, Prefs } from "./util.js";
 
 let hevcNaoToca = false;          // a 1ª vez que o HEVC falhar, os próximos já vão convertidos
@@ -52,7 +52,7 @@ export async function criarPlayer(caixa, id, op = {}) {
   let modo = f.copiar === "h264" || (f.copiar === "hevc" && !hevcNaoToca && suportaHevc(f.video.bits)) ? "copiar" : "converter";
   let audio = f.audio_padrao;
   let legenda = Prefs.ler("legendas", true) ? f.legenda_padrao : null;
-  let offset = 0, cues = [], destruido = false, arrastando = null, animacao = 0, ultimoSalvo = 0;
+  let offset = 0, cues = [], destruido = false, arrastando = null, animacao = 0, ultimoSalvo = 0, preenchendo = false;
 
   const el = document.createElement("div");
   el.className = "player";
@@ -73,6 +73,7 @@ export async function criarPlayer(caixa, id, op = {}) {
         <span class="carga" title="Quanto do vídeo já está carregado"></span>
         <span class="espaco"></span>
         <button data-a="seguinte" class="seguinte" title="Próximo episódio">${svg("seguinte")}<span></span></button>
+        <button data-a="preencher" title="Preencher a tela, cortando as sobras (Z)" style="display:none">${svg("cortar")}</button>
         <button data-a="melhorar" title="Melhorar a imagem: nitidez, luz e cor, na hora (Q)">${svg("varinha")}</button>
         <button data-a="audio" title="Idioma do áudio">${svg("audio")}</button>
         <button data-a="legenda" title="Legendas (C)">${svg("legenda")}</button>
@@ -254,7 +255,12 @@ export async function criarPlayer(caixa, id, op = {}) {
     Prefs.gravar("pos." + id, null);
     op.aoTerminar && op.aoTerminar();
   });
-  v.addEventListener("click", (e) => { e.stopPropagation(); fecharMenu(); if (v.paused) v.play(); else v.pause(); });
+  v.addEventListener("click", (e) => {
+    e.stopPropagation(); fecharMenu();
+    // Clique na faixa em volta da imagem (fora da tela cheia): fecha, como numa foto.
+    const r = lugarDaImagem(v, preenchendo), c = v.getBoundingClientRect(), x = e.clientX - c.left, y = e.clientY - c.top;
+    if (v.videoWidth && !document.fullscreenElement && op.aoFora && (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h)) return op.aoFora();
+    if (v.paused) v.play(); else v.pause(); });
   v.addEventListener("dblclick", (e) => { e.stopPropagation(); telaCheia(); });
 
   function falhou() {
@@ -361,6 +367,8 @@ export async function criarPlayer(caixa, id, op = {}) {
           if (jeito === "direto") { jeito = "hls"; sessao = null; v.removeAttribute("src"); }
           if (hls) { hls.destroy(); hls = null; trecho = null; }
           carregar(onde); });
+    } else if (acao === "preencher") {
+      preencher();
     } else if (acao === "melhorar") {
       melhorar();
     } else if (acao === "legenda") {
@@ -376,17 +384,47 @@ export async function criarPlayer(caixa, id, op = {}) {
   $(".vol").addEventListener("click", (e) => e.stopPropagation());
 
   // v0.20.0: nitidez, luz e cor na hora. A escolha vale para os próximos vídeos.
-  let pararMelhora = null;
+  let pararMelhora = null, pararNitidez = null;
+  // Vídeo menor que a tela: ampliado com nitidez, sozinho (a varinha, que também mexe na luz e na cor, continua sendo escolha sua).
+  function nitidezSozinha() {
+    const precisa = !pararMelhora && !destruido && v.videoWidth && lugarDaImagem(v, preenchendo).escala * (window.devicePixelRatio || 1) > 1.15;
+    if (precisa && !pararNitidez && !semNitidez) pararNitidez = melhorarImagem(v, { so: "nitidez", preencher: () => preenchendo, aoDesistir: () => { pararNitidez = null; semNitidez = true; } });
+    else if (!precisa && pararNitidez) { pararNitidez(); pararNitidez = null; }
+  }
+  let semNitidez = false;
   function melhorar(sim = !pararMelhora, falar = true) {
     if (pararMelhora) { pararMelhora(); pararMelhora = null; }
-    if (sim) pararMelhora = melhorarImagem(v);
+    if (pararNitidez) { pararNitidez(); pararNitidez = null; }
+    if (sim) pararMelhora = melhorarImagem(v, { preencher: () => preenchendo });
+    else nitidezSozinha();
     if (sim && !pararMelhora && falar && op.avisar) op.avisar("Este PC não conseguiu melhorar a imagem.");
     $('[data-a="melhorar"]').classList.toggle("ligado", !!pararMelhora);
     Prefs.gravar("video.melhorar", !!pararMelhora);
     if (falar && pararMelhora && op.avisar) op.avisar("Imagem melhorada: nitidez, luz e cor. Clique de novo para comparar.");
   }
+  // v0.20.1: o vídeo ocupa a tela toda. Com faixas dos lados, dá para preencher cortando as sobras (menos quando cortaria demais).
+  const pararFundo = fundoDoVideo(v);
+  function ajustarTela() {
+    if (!v.videoWidth || !v.clientWidth) return;
+    const a = lugarDaImagem(v), b = lugarDaImagem(v, true), corta = 1 - (a.escala / b.escala), serve = corta > .01 && corta < .45;
+    $('[data-a="preencher"]').style.display = serve ? "" : "none";
+    preenchendo = serve && Prefs.ler("video.preencher", false);
+    el.classList.toggle("preencher", preenchendo);
+    $('[data-a="preencher"]').classList.toggle("ligado", preenchendo);
+    nitidezSozinha();
+  }
+  function preencher() {
+    if ($('[data-a="preencher"]').style.display === "none") return;
+    Prefs.gravar("video.preencher", !preenchendo); ajustarTela();
+  }
+  const olhoTela = new ResizeObserver(ajustarTela);
+  olhoTela.observe(v);
+  v.addEventListener("loadedmetadata", ajustarTela);
+  v.addEventListener("resize", ajustarTela);
   function destruir() {
     if (pararMelhora) pararMelhora();
+    if (pararNitidez) pararNitidez();
+    pararNitidez = pararMelhora = null; olhoTela.disconnect(); pararFundo();
     if (destruido) return;
     destruido = true;
     cancelAnimationFrame(animacao);
@@ -410,7 +448,7 @@ export async function criarPlayer(caixa, id, op = {}) {
   } else carregar(0);
 
   return {
-    video: v, destruir, telaCheia, melhorar: () => melhorar(),
+    video: v, destruir, telaCheia, melhorar: () => melhorar(), preencher,
     alternar: () => { if (v.paused) v.play(); else v.pause(); },
     pular,
     mudo: () => mudo(),

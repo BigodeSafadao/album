@@ -1,10 +1,10 @@
 {
-  "versao": "0.20.0",
-  "tag": "v0.20.0",
-  "data": "2027-01-01",
+  "versao": "0.20.1",
+  "tag": "v0.20.1",
+  "data": "2027-01-02",
   "notas": [
-    "Vídeos: a IA olha 12 quadros de cada um (24 nos longos), e a prévia ao passar o mouse mostra o vídeo inteiro.",
-    "Privacidade: a IA guarda sozinha na Pasta trancada, e você consulta por pessoa ou estilo.",
-    "Varinha no player: nitidez, luz e cor na hora."
+    "Vídeos ocupam a tela toda, mesmo os menores que o monitor, e são ampliados com nitidez.",
+    "Vídeo em pé: as faixas pretas viram um fundo suave com a cor do próprio vídeo.",
+    "Botão para preencher a tela cortando as sobras (Z)."
   ]
 }

@@ -242,6 +242,7 @@
         poster: v.poster,
         seguinte: proxItem && grade.rotulo ? (grade.rotulo(proxItem[I.ID]) || "").split(" · ")[0] : null,
         aoSeguinte: () => ir(1),
+        aoFora: () => fechar(),
         aoTerminar: () => fimDoVideo(),
         aoErro: (msg) => mostrarProblema(caixa, id, msg),
         avisar,
@@ -567,6 +568,7 @@
       if (contagem) pararContagem();
       else if (menu) menu = false; else if (zoom > 1.01) zoomEm(1); else fechar();
     }
+    else if (player && (k === "z" || k === "Z") && !e.ctrlKey) player.preencher();
     else if (player && (k === "q" || k === "Q")) player.melhorar();
     else if (player && (k === "j" || k === "J")) player.pular(-10);
     else if (player && (k === "l" || k === "L")) player.pular(10);
